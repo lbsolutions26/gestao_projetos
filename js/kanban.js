@@ -572,7 +572,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function abrirModal(projeto) {
     editandoId = projeto ? projeto.id : null;
-    document.getElementById("modalTitulo").textContent = projeto ? "Editar projeto" : "Novo projeto";
+    marcarDentro(projeto);
     const blocoComecar = document.getElementById("blocoComecar");
     if (projeto) {
       blocoComecar.hidden = true;
@@ -957,9 +957,30 @@ document.addEventListener("DOMContentLoaded", async () => {
       </div>`).join("");
   }
 
+  function marcarDentro(projeto) {
+    const onde = document.getElementById("modalOnde");
+    const titulo = document.getElementById("modalTitulo");
+    if (projeto) {
+      const nome = projeto.nome || "Projeto";
+      titulo.textContent = nome;
+      if (onde) onde.hidden = false;
+      modal.classList.add("dentro");
+      document.title = nome + " · Gestão de projetos";
+      return;
+    }
+    titulo.textContent = "Novo projeto";
+    if (onde) onde.hidden = true;
+    modal.classList.remove("dentro");
+    document.title = "Gestão de projetos";
+  }
+
   function fecharModal() {
     modal.hidden = true;
     editandoId = null;
+    modal.classList.remove("dentro");
+    const onde = document.getElementById("modalOnde");
+    if (onde) onde.hidden = true;
+    document.title = "Gestão de projetos";
     soltarThumbs();
   }
 

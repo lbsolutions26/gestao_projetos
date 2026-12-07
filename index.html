@@ -286,7 +286,18 @@
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       flex: 0 0 auto;
     }
-    .modal-topo h2 { margin: 0; }
+    .modal-topo-textos { flex: 1; min-width: 0; }
+    .modal-topo h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .modal-onde {
+      margin: 0 0 2px; color: #1565c0; font-size: 0.78rem; font-weight: 800;
+      letter-spacing: 0.03em; text-transform: uppercase;
+    }
+    .modal-onde[hidden] { display: none !important; }
+    .modal.dentro { padding: 12px; background: rgba(21, 101, 192, 0.38); }
+    .modal.dentro form {
+      border: 4px solid #1565c0; border-radius: 14px;
+      box-shadow: 0 12px 40px rgba(13, 71, 161, 0.25);
+    }
     .modal-miolo {
       flex: 1 1 auto; min-height: 0; display: flex; align-items: stretch; gap: 18px;
       position: relative;
@@ -619,7 +630,10 @@
   <div class="modal" id="modal" hidden>
     <form id="formProjeto">
       <div class="modal-topo">
-        <h2 id="modalTitulo">Novo projeto</h2>
+        <div class="modal-topo-textos">
+          <p class="modal-onde" id="modalOnde" hidden>Dentro deste projeto</p>
+          <h2 id="modalTitulo">Novo projeto</h2>
+        </div>
         <button type="button" class="com-fechar" id="btnFecharProjeto" aria-label="Fechar projeto">&times;</button>
       </div>
       <div class="modal-miolo">
@@ -753,6 +767,6 @@
   <script src="js/cronologia.js?v=20261126etapas"></script>
   <script src="js/db.js?v=20261207sino"></script>
   <script src="js/sessao.js?v=20261207bases"></script>
-  <script src="js/kanban.js?v=20261207bases"></script>
+  <script src="js/kanban.js?v=20261207dentro"></script>
 </body>
 </html>
