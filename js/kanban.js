@@ -339,7 +339,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (filtro && p.status !== filtro) return false;
       if (tagId && !(p.tags || []).some((t) => String(t.id) === tagId)) return false;
       if (!q) return true;
-      const acoesTxt = (p.acoes || []).map((a) => a.texto).join(" ");
+      const acoesTxt = (p.acoes || []).map((a) => `${a.texto} ${a.responsavel || ""} ${a.responsavelUsuario || ""}`).join(" ");
       const entTxt = (p.entregaveis || []).map((e) => `${e.nome || ""} ${e.url || ""}`).join(" ");
       const equipeTxt = (p.equipe || []).map((e) => `${e.nome || ""} ${e.usuario || ""}`).join(" ");
       const comTxt = (p.comentarios || []).map((c) => `${c.texto || ""} ${c.autor || ""}`).join(" ");
@@ -372,6 +372,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     const feitas = acoes.filter((a) => a.feito).length;
     const itens = acoes.map((a) => {
       const nivel = Math.min(3, Math.max(1, Number(a.nivel) || 1));
+      const resp = a.responsavel
+        ? `<span class="nv-resp" title="${escapeHtml(a.responsavelUsuario ? `${a.responsavel} (${a.responsavelUsuario})` : a.responsavel)}"><i class="fa-solid fa-user"></i> ${escapeHtml(rotuloPessoa(a.responsavel, a.responsavelUsuario))}</span>`
+        : "";
       return `
         <li class="nv-${nivel}${a.feito ? " feita" : ""}">
           <label>
@@ -379,6 +382,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             <span class="nv-num">${nivel}</span>
             <span class="nv-txt">${escapeHtml(a.texto)}</span>
           </label>
+          ${resp}
           ${htmlBadges(a, true)}
         </li>`;
     }).join("");
@@ -581,6 +585,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       feito: !!a.feito,
       prioridadeAlta: !!a.prioridadeAlta,
       atrasado: !!a.atrasado,
+      responsavel: a.responsavel || "",
+      responsavelUsuario: a.responsavelUsuario || "",
     }));
     renderAcoesEditor();
     abaModal("projeto");
@@ -649,6 +655,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           <input type="checkbox" data-feito="${i}" ${a.feito ? "checked" : ""} aria-label="Concluir ação ${i + 1}" />
           <select data-termo="${i}" aria-label="Termo da ação ${i + 1}">${opcoesTermo(a.texto)}</select>
           <input type="text" data-texto="${i}" maxlength="300" value="${escapeHtml(a.texto)}" placeholder="Descreva a ação" ${termoIdDoTexto(a.texto) ? "readonly" : ""} />
+          <input type="text" class="acao-resp${a.responsavelUsuario ? " sgc" : ""}" data-resp="${i}" list="listaUsuariosSgc" maxlength="100" value="${escapeHtml(a.responsavel || "")}" placeholder="Responsável" aria-label="Responsável da ação ${i + 1}" title="${escapeHtml(tituloRespAcao(a))}" autocomplete="off" />
           <button type="button" class="marca${a.prioridadeAlta ? " on alta" : ""}" data-prioridade="${i}" aria-pressed="${a.prioridadeAlta ? "true" : "false"}">Alta</button>
           <button type="button" class="marca${a.atrasado ? " on atraso" : ""}" data-atraso="${i}" aria-pressed="${a.atrasado ? "true" : "false"}">Atrasado</button>
           <button type="button" class="ico" data-duplicar="${i}" title="Duplicar ação" aria-label="Duplicar ação">
@@ -664,6 +671,43 @@ document.addEventListener("DOMContentLoaded", async () => {
   function lerTextoAcao(i) {
     const el = document.querySelector(`#listaAcoes [data-texto="${i}"]`);
     if (el && acoesEdit[i]) acoesEdit[i].texto = el.value;
+  }
+
+  function tituloRespAcao(a) {
+    if (a.responsavelUsuario) {
+      return a.responsavelUsuario.toLowerCase() === String(a.responsavel || "").toLowerCase()
+        ? "Usuário cadastrado. Recebe aviso no sino."
+        : `Usuário @${a.responsavelUsuario}. Recebe aviso no sino.`;
+    }
+    if (a.responsavel) return "Nome sem cadastro. Não recebe aviso.";
+    return "Responsável desta ação";
+  }
+
+  function lerCamposAcao(i) {
+    lerTextoAcao(i);
+    const el = document.querySelector(`#listaAcoes [data-resp="${i}"]`);
+    if (!el || !acoesEdit[i]) return;
+    const pessoa = resolverPessoa(el.value);
+    if (!pessoa) {
+      acoesEdit[i].responsavel = "";
+      acoesEdit[i].responsavelUsuario = "";
+    } else if (pessoa.usuario) {
+      acoesEdit[i].responsavel = String(pessoa.nome || "").slice(0, 100);
+      acoesEdit[i].responsavelUsuario = pessoa.usuario;
+    } else {
+      const igual = String(acoesEdit[i].responsavel || "").trim().toLowerCase() === String(pessoa.nome || "").trim().toLowerCase();
+      acoesEdit[i].responsavel = String(pessoa.nome || "").slice(0, 100);
+      if (!igual) acoesEdit[i].responsavelUsuario = "";
+    }
+    el.classList.toggle("sgc", !!acoesEdit[i].responsavelUsuario);
+    el.title = tituloRespAcao(acoesEdit[i]);
+  }
+
+  function normalizarRespAcao(i) {
+    const el = document.querySelector(`#listaAcoes [data-resp="${i}"]`);
+    lerCamposAcao(i);
+    if (!el || !acoesEdit[i] || !acoesEdit[i].responsavelUsuario) return;
+    el.value = acoesEdit[i].responsavel;
   }
 
   function renderSelComecar() {
@@ -710,6 +754,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       feito: false,
       prioridadeAlta: !!a.prioridadeAlta,
       atrasado: !!a.atrasado,
+      responsavel: a.responsavel || "",
+      responsavelUsuario: a.responsavelUsuario || "",
     }));
     ajustarNiveis(acoesEdit);
     renderAcoesEditor();
@@ -720,9 +766,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       alert("No máximo 40 ações.");
       return;
     }
-    acoesEdit.forEach((_, i) => lerTextoAcao(i));
+    acoesEdit.forEach((_, i) => lerCamposAcao(i));
     const nivel = depoisDe >= 0 && acoesEdit[depoisDe] ? acoesEdit[depoisDe].nivel : 1;
-    const item = { texto: "", nivel, feito: false, prioridadeAlta: false, atrasado: false };
+    const item = { texto: "", nivel, feito: false, prioridadeAlta: false, atrasado: false, responsavel: "", responsavelUsuario: "" };
     const idx = depoisDe >= 0 ? depoisDe + 1 : acoesEdit.length;
     acoesEdit.splice(idx, 0, item);
     ajustarNiveis(acoesEdit);
@@ -1526,7 +1572,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     const i = Number(texto.dataset.texto);
     if (acoesEdit[i]) acoesEdit[i].texto = texto.value;
   });
+  document.getElementById("listaAcoes").addEventListener("focusout", (e) => {
+    const resp = e.target.closest("[data-resp]");
+    if (!resp) return;
+    normalizarRespAcao(Number(resp.dataset.resp));
+  });
   document.getElementById("listaAcoes").addEventListener("change", async (e) => {
+    const resp = e.target.closest("[data-resp]");
+    if (resp) {
+      normalizarRespAcao(Number(resp.dataset.resp));
+      return;
+    }
     const termo = e.target.closest("[data-termo]");
     if (termo) {
       const i = Number(termo.dataset.termo);
@@ -1588,7 +1644,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const prioridade = e.target.closest("[data-prioridade]");
     const atraso = e.target.closest("[data-atraso]");
     if (!descer && !subir && !remover && !duplicar && !prioridade && !atraso) return;
-    acoesEdit.forEach((_, i) => lerTextoAcao(i));
+    acoesEdit.forEach((_, i) => lerCamposAcao(i));
     if (prioridade) {
       const i = Number(prioridade.dataset.prioridade);
       if (acoesEdit[i]) acoesEdit[i].prioridadeAlta = !acoesEdit[i].prioridadeAlta;
@@ -1618,6 +1674,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         feito: false,
         prioridadeAlta: !!origem.prioridadeAlta,
         atrasado: !!origem.atrasado,
+        responsavel: origem.responsavel || "",
+        responsavelUsuario: origem.responsavelUsuario || "",
       });
       ajustarNiveis(acoesEdit);
     } else if (remover) {
@@ -1698,7 +1756,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     btn.disabled = true;
     sincronizarResponsavel(true);
     if (document.getElementById("campoEquipe").value.trim()) adicionarPessoa(true);
-    acoesEdit.forEach((_, i) => lerTextoAcao(i));
+    acoesEdit.forEach((_, i) => lerCamposAcao(i));
     lerRegistrosForm();
     const body = {
       id: editandoId || undefined,
@@ -1721,6 +1779,8 @@ document.addEventListener("DOMContentLoaded", async () => {
           feito: !!a.feito,
           prioridadeAlta: !!a.prioridadeAlta,
           atrasado: !!a.atrasado,
+          responsavel: a.responsavel || "",
+          responsavelUsuario: a.responsavelUsuario || "",
         }))
         .filter((a) => String(a.texto || "").trim()),
       registros: registrosEdit

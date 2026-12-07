@@ -2,7 +2,7 @@
   const SELECT_PROJETO = `
     id, nome, descricao, responsavel, responsavel_usuario, prazo, data_cadastro, data_inicio,
     status, prioridade_alta, atrasado, ordem, criado_em, criado_por,
-    acoes:projeto_acoes(id, texto, nivel, feito, prioridade_alta, atrasado, ordem),
+    acoes:projeto_acoes(id, texto, nivel, feito, prioridade_alta, atrasado, ordem, responsavel, responsavel_usuario),
     registros:projeto_registros(id, data, etapa, rotulo, titulo, texto, cor, ordem),
     equipe:projeto_equipe(id, nome, usuario, ordem),
     entregaveis:projeto_entregaveis(id, tipo, nome_arquivo, mime, tamanho, url, caminho, criado_em, criado_por),
@@ -63,6 +63,8 @@
       prioridadeAlta: !!r.prioridade_alta,
       atrasado: !!r.atrasado,
       ordem: Number(r.ordem) || 0,
+      responsavel: r.responsavel || "",
+      responsavelUsuario: r.responsavel_usuario || "",
     };
   }
 
@@ -286,7 +288,7 @@
   async function avisarEquipe(projetoId, mensagem, detalhe) {
     try {
       const res = await sb.from("projetos")
-        .select("responsavel_usuario, equipe:projeto_equipe(usuario)")
+        .select("responsavel_usuario, equipe:projeto_equipe(usuario), acoes:projeto_acoes(responsavel_usuario)")
         .eq("id", projetoId)
         .maybeSingle();
       if (res.error || !res.data) return;
@@ -301,6 +303,7 @@
         dest.push(nome);
       };
       for (const pessoa of res.data.equipe || []) add(pessoa.usuario);
+      for (const acao of res.data.acoes || []) add(acao.responsavel_usuario);
       add(res.data.responsavel_usuario);
       if (!dest.length) return;
       const aviso = await sb.from("avisos").insert(dest.map((destinatario) => ({

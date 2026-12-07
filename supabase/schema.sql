@@ -45,8 +45,13 @@ create table if not exists public.projeto_acoes (
   feito boolean not null default false,
   prioridade_alta boolean not null default false,
   atrasado boolean not null default false,
-  ordem integer not null default 0
+  ordem integer not null default 0,
+  responsavel text,
+  responsavel_usuario text
 );
+
+alter table public.projeto_acoes add column if not exists responsavel text;
+alter table public.projeto_acoes add column if not exists responsavel_usuario text;
 
 create index if not exists projeto_acoes_idx on public.projeto_acoes (projeto_id, ordem, id);
 
@@ -215,6 +220,12 @@ as $$
             and lower(e.usuario) = lower(coalesce(p.usuario, ''))
         )
         or exists (
+          select 1 from public.projeto_acoes a
+          where a.projeto_id = pr.id
+            and coalesce(a.responsavel_usuario, '') <> ''
+            and lower(a.responsavel_usuario) = lower(coalesce(p.usuario, ''))
+        )
+        or exists (
           select 1 from public.projeto_convites c
           where c.projeto_id = pr.id
             and c.aceito_em is not null
@@ -267,6 +278,8 @@ declare
   v_reg_rotulo text;
   v_reg_texto text;
   v_reg_cor text;
+  v_acao_resp text;
+  v_acao_login text;
 begin
   if v_uid is null then
     raise exception 'Faça login.';
@@ -344,6 +357,13 @@ begin
   ) on commit drop;
   delete from pg_aviso_tmp where usuario is not null;
 
+  create temporary table if not exists pg_acao_resp_tmp (
+    usuario text not null,
+    texto text not null,
+    primary key (usuario, texto)
+  ) on commit drop;
+  delete from pg_acao_resp_tmp;
+
   if v_id is null then
     select coalesce(max(ordem), -1) + 1 into v_ordem from public.projetos where status = v_status;
     insert into public.projetos (
@@ -376,6 +396,12 @@ begin
       atualizado_em = now()
     where id = v_id;
 
+    insert into pg_acao_resp_tmp (usuario, texto)
+    select lower(responsavel_usuario), lower(left(trim(texto), 300))
+    from public.projeto_acoes
+    where projeto_id = v_id and coalesce(responsavel_usuario, '') <> ''
+    on conflict do nothing;
+
     delete from public.projeto_acoes where projeto_id = v_id;
     delete from public.projeto_equipe where projeto_id = v_id;
     delete from public.projeto_registros where projeto_id = v_id;
@@ -385,7 +411,23 @@ begin
   if jsonb_typeof(payload->'acoes') = 'array' then
     for item in select value from jsonb_array_elements(payload->'acoes') loop
       if length(trim(coalesce(item->>'texto', ''))) = 0 then continue; end if;
-      insert into public.projeto_acoes (projeto_id, texto, nivel, feito, prioridade_alta, atrasado, ordem)
+      v_acao_resp := nullif(left(trim(coalesce(item->>'responsavel', '')), 100), '');
+      v_acao_login := nullif(left(trim(coalesce(item->>'responsavelUsuario', '')), 100), '');
+      v_pessoa_login := null;
+      v_pessoa_nome := null;
+      if v_acao_login is not null then
+        select usuario, nome into v_pessoa_login, v_pessoa_nome
+        from public.perfis where lower(usuario) = lower(v_acao_login) limit 1;
+        if v_pessoa_login is null then
+          v_acao_login := null;
+        else
+          v_acao_login := v_pessoa_login;
+          if v_acao_resp is null then v_acao_resp := left(v_pessoa_nome, 100); end if;
+        end if;
+      end if;
+      insert into public.projeto_acoes (
+        projeto_id, texto, nivel, feito, prioridade_alta, atrasado, ordem, responsavel, responsavel_usuario
+      )
       values (
         v_id,
         left(trim(item->>'texto'), 300),
@@ -393,7 +435,9 @@ begin
         coalesce((item->>'feito')::boolean, false),
         coalesce((item->>'prioridadeAlta')::boolean, false),
         coalesce((item->>'atrasado')::boolean, false),
-        v_n
+        v_n,
+        v_acao_resp,
+        v_acao_login
       );
       v_n := v_n + 1;
     end loop;
@@ -486,7 +530,12 @@ begin
         ), '[]'::jsonb),
         'acoes', coalesce((
           select jsonb_agg(jsonb_build_object(
-            'texto', texto, 'nivel', nivel, 'prioridadeAlta', prioridade_alta, 'atrasado', atrasado
+            'texto', texto,
+            'nivel', nivel,
+            'prioridadeAlta', prioridade_alta,
+            'atrasado', atrasado,
+            'responsavel', coalesce(responsavel, ''),
+            'responsavelUsuario', coalesce(responsavel_usuario, '')
           ) order by ordem)
           from public.projeto_acoes where projeto_id = v_id
         ), '[]'::jsonb)
@@ -509,6 +558,23 @@ begin
     else v_status
   end;
   v_detalhe := left('Por ' || v_eu_nome || '. Status: ' || v_rotulo || '.', 500);
+
+  insert into pg_aviso_tmp (usuario, mensagem)
+  select a.responsavel_usuario,
+    case
+      when count(*) = 1 then left('Você é o responsável da ação "' || left(min(a.texto), 80) || '" no projeto ' || v_nome || '.', 500)
+      else left('Você é o responsável de ' || count(*)::text || ' ações no projeto ' || v_nome || '.', 500)
+    end
+  from public.projeto_acoes a
+  where a.projeto_id = v_id
+    and coalesce(a.responsavel_usuario, '') <> ''
+    and not exists (
+      select 1 from pg_acao_resp_tmp t
+      where t.usuario = lower(a.responsavel_usuario)
+        and t.texto = lower(left(trim(a.texto), 300))
+    )
+  group by a.responsavel_usuario
+  on conflict (usuario) do update set mensagem = excluded.mensagem;
 
   if coalesce(v_resp_usuario, '') <> '' and lower(v_resp_usuario) <> lower(v_resp_antigo) then
     insert into pg_aviso_tmp (usuario, mensagem)
@@ -537,6 +603,13 @@ begin
     values (v_resp_usuario, left('O projeto ' || v_nome || ' foi atualizado.', 500))
     on conflict (usuario) do nothing;
   end if;
+
+  insert into pg_aviso_tmp (usuario, mensagem)
+  select distinct a.responsavel_usuario, left('O projeto ' || v_nome || ' foi atualizado.', 500)
+  from public.projeto_acoes a
+  where a.projeto_id = v_id
+    and coalesce(a.responsavel_usuario, '') <> ''
+  on conflict (usuario) do nothing;
 
   insert into public.avisos (destinatario, projeto_id, mensagem, detalhe)
   select usuario, v_id, mensagem, v_detalhe
@@ -806,7 +879,15 @@ begin
                         and lower(e.usuario) = lower(p.usuario)
                     )
                     union all
-                    select 4, 'Convite'
+                    select 4, 'Ação'
+                    where exists (
+                      select 1 from public.projeto_acoes a
+                      where a.projeto_id = pr.id
+                        and coalesce(a.responsavel_usuario, '') <> ''
+                        and lower(a.responsavel_usuario) = lower(p.usuario)
+                    )
+                    union all
+                    select 5, 'Convite'
                     where exists (
                       select 1 from public.projeto_convites c
                       where c.projeto_id = pr.id
@@ -830,6 +911,12 @@ begin
               where e.projeto_id = pr.id
                 and coalesce(e.usuario, '') <> ''
                 and lower(e.usuario) = lower(p.usuario)
+            )
+            or exists (
+              select 1 from public.projeto_acoes a
+              where a.projeto_id = pr.id
+                and coalesce(a.responsavel_usuario, '') <> ''
+                and lower(a.responsavel_usuario) = lower(p.usuario)
             )
             or exists (
               select 1 from public.projeto_convites c
