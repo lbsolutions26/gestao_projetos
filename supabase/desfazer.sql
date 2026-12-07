@@ -19,6 +19,10 @@ drop policy if exists entregaveis_apagar on storage.objects;
 
 -- O bucket entregaveis não sai por SQL. Apague em Armazenamento, no menu do projeto.
 
+drop trigger if exists projetos_cliente_dono_trg on public.projetos;
+drop function if exists public.projetos_cliente_dono();
+drop table if exists public.gestao_cliente_passos;
+drop table if exists public.gestao_clientes cascade;
 drop table if exists public.projeto_tags cascade;
 drop table if exists public.tags cascade;
 drop table if exists public.projeto_convites cascade;

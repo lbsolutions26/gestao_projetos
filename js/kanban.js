@@ -27,6 +27,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   let modelos = [];
   let usuariosSgc = [];
   let editandoId = null;
+  let clienteNovoId = null;
+  let clienteNovoNome = "";
   let equipeEdit = [];
   let responsavelUsuario = "";
   let responsavelConta = false;
@@ -571,6 +573,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function abrirModal(projeto) {
+    if (projeto) {
+      clienteNovoId = null;
+      clienteNovoNome = "";
+    }
     editandoId = projeto ? projeto.id : null;
     marcarDentro(projeto);
     const blocoComecar = document.getElementById("blocoComecar");
@@ -582,7 +588,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       document.getElementById("selComecar").value = "";
     }
     document.getElementById("campoModelo").checked = !!(projeto && projeto.modelo);
-    document.getElementById("campoNome").value = projeto ? projeto.nome : "";
+    document.getElementById("campoNome").value = projeto ? projeto.nome : (clienteNovoNome || "");
     document.getElementById("campoDesc").value = projeto ? projeto.descricao || "" : "";
     const respAberto = enriquecerPessoa(projeto ? projeto.responsavel : "", projeto ? projeto.responsavelUsuario : "");
     document.getElementById("campoResp").value = projeto ? respAberto.nome || "" : "";
@@ -957,6 +963,14 @@ document.addEventListener("DOMContentLoaded", async () => {
       </div>`).join("");
   }
 
+  function mostrarClienteNoProjeto(nome) {
+    const linha = document.getElementById("modalClienteNome");
+    if (!linha) return;
+    const texto = String(nome || "").trim();
+    linha.hidden = !texto;
+    linha.textContent = texto ? ("Cliente · " + texto) : "";
+  }
+
   function marcarDentro(projeto) {
     const onde = document.getElementById("modalOnde");
     const titulo = document.getElementById("modalTitulo");
@@ -965,21 +979,26 @@ document.addEventListener("DOMContentLoaded", async () => {
       titulo.textContent = nome;
       if (onde) onde.hidden = false;
       modal.classList.add("dentro");
+      mostrarClienteNoProjeto(projeto.clienteNome);
       document.title = nome + " · Gestão de projetos";
       return;
     }
     titulo.textContent = "Novo projeto";
     if (onde) onde.hidden = true;
     modal.classList.remove("dentro");
+    mostrarClienteNoProjeto(clienteNovoNome);
     document.title = "Gestão de projetos";
   }
 
   function fecharModal() {
     modal.hidden = true;
     editandoId = null;
+    clienteNovoId = null;
+    clienteNovoNome = "";
     modal.classList.remove("dentro");
     const onde = document.getElementById("modalOnde");
     if (onde) onde.hidden = true;
+    mostrarClienteNoProjeto("");
     document.title = "Gestão de projetos";
     soltarThumbs();
   }
@@ -1449,6 +1468,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       document.getElementById("panelKanban").classList.toggle("active", tab.dataset.tab === "kanban");
       document.getElementById("panelLista").classList.toggle("active", tab.dataset.tab === "lista");
       document.getElementById("panelCrono").classList.toggle("active", tab.dataset.tab === "crono");
+      document.getElementById("panelClientes").classList.toggle("active", tab.dataset.tab === "clientes");
+      if (tab.dataset.tab === "clientes" && window.GestaoClientes) window.GestaoClientes.render();
     });
   });
 
@@ -1880,6 +1901,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           cor: r.cor,
         })),
     };
+    if (!editandoId && clienteNovoId) body.clienteId = clienteNovoId;
     try {
       const data = await api("POST", "salvar", { body });
       if (Array.isArray(data.templates)) modelos = data.templates;
@@ -1894,6 +1916,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (salvo.status === "CONCLUIDO") mesesAbertos.add(chaveMes(salvo));
       fecharModal();
       render();
+      if (window.GestaoClientes) window.GestaoClientes.render();
     } catch (err) {
       alert(err.message);
     } finally {
@@ -1960,7 +1983,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (p) abrirModal(p);
   });
 
-  busca.addEventListener("input", () => render());
+  busca.addEventListener("input", () => {
+    render();
+    if (window.GestaoClientes) window.GestaoClientes.render();
+  });
   filtroStatus.addEventListener("change", () => render());
   if (filtroTag) filtroTag.addEventListener("change", () => render());
 
@@ -2128,6 +2154,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (p) abrirModal(p);
   };
 
+  window.GestaoListarProjetos = () => projetos;
+
+  window.GestaoDefinirClienteNoProjeto = (id, clienteId, clienteNome) => {
+    const p = projetos.find((x) => Number(x.id) === Number(id));
+    if (!p) return;
+    p.clienteId = clienteId ? Number(clienteId) : null;
+    p.clienteNome = clienteNome || "";
+  };
+
+  window.GestaoNovoProjetoDoCliente = (cliente) => {
+    clienteNovoId = Number(cliente && cliente.id) || null;
+    clienteNovoNome = (cliente && cliente.nome) || "";
+    abrirModal(null);
+  };
+
   try {
     const [data, mods, pessoas] = await Promise.all([
       api("GET", "listar"),
@@ -2150,6 +2191,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const alvo = projetos.find((p) => Number(p.id) === aberto);
       if (alvo) abrirModal(alvo);
     }
+    if (window.GestaoClientes) window.GestaoClientes.render();
   } catch (err) {
     tbody.innerHTML = `<tr><td class="empty" colspan="6">${escapeHtml(err.message)}</td></tr>`;
     board.innerHTML = `<p class="empty">${escapeHtml(err.message)}</p>`;

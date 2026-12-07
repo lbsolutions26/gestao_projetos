@@ -12,6 +12,7 @@ create table if not exists public.perfis (
 );
 
 alter table public.perfis add column if not exists etapas jsonb not null default '[]'::jsonb;
+alter table public.perfis add column if not exists tipos_passo jsonb not null default '[]'::jsonb;
 
 create table if not exists public.projetos (
   id bigint generated always as identity primary key,
@@ -136,6 +137,55 @@ create table if not exists public.tags (
 );
 
 create unique index if not exists tags_dono_nome_uidx on public.tags (dono, lower(nome));
+
+create table if not exists public.gestao_clientes (
+  id bigint generated always as identity primary key,
+  dono_id uuid not null references auth.users (id) on delete cascade,
+  nome text not null check (char_length(nome) between 1 and 160),
+  contato text check (contato is null or char_length(contato) <= 160),
+  nota text check (nota is null or char_length(nota) <= 2000),
+  criado_em timestamptz not null default now()
+);
+
+create index if not exists clientes_dono_idx on public.gestao_clientes (dono_id, nome);
+
+create table if not exists public.gestao_cliente_passos (
+  id bigint generated always as identity primary key,
+  cliente_id bigint not null references public.gestao_clientes (id) on delete cascade,
+  tipo text not null check (char_length(tipo) between 1 and 40),
+  texto text not null check (char_length(texto) between 1 and 300),
+  data date not null,
+  feito boolean not null default false,
+  ordem integer not null default 0
+);
+
+create index if not exists cliente_passos_idx on public.gestao_cliente_passos (cliente_id, feito, data, ordem, id);
+
+alter table public.projetos add column if not exists cliente_id bigint references public.gestao_clientes (id) on delete set null;
+create index if not exists projetos_cliente_idx on public.projetos (cliente_id);
+
+create or replace function public.projetos_cliente_dono()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  if new.cliente_id is not null
+     and (tg_op = 'INSERT' or new.cliente_id is distinct from old.cliente_id)
+     and not exists (
+       select 1 from public.gestao_clientes c
+       where c.id = new.cliente_id and c.dono_id = auth.uid()
+     ) then
+    raise exception 'Este cliente é de outra conta.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists projetos_cliente_dono_trg on public.projetos;
+create trigger projetos_cliente_dono_trg
+  before insert or update of cliente_id on public.projetos
+  for each row execute function public.projetos_cliente_dono();
 
 create table if not exists public.projeto_tags (
   projeto_id bigint not null references public.projetos (id) on delete cascade,
@@ -532,6 +582,8 @@ declare
   v_rotulo text;
   v_itens jsonb;
   v_modelo boolean;
+  v_cliente bigint;
+  v_tem_cliente boolean := false;
   v_qtd integer;
   item jsonb;
   v_login text;
@@ -608,6 +660,17 @@ begin
     raise exception 'Projeto não encontrado.';
   end if;
 
+  v_tem_cliente := payload ? 'clienteId';
+  if v_tem_cliente and coalesce(payload->>'clienteId', '') ~ '^[0-9]+$' then
+    v_cliente := (payload->>'clienteId')::bigint;
+    if not exists (
+      select 1 from public.gestao_clientes c
+      where c.id = v_cliente and c.dono_id = v_uid
+    ) then
+      raise exception 'Este cliente é de outra conta.';
+    end if;
+  end if;
+
   create temporary table if not exists pg_aviso_tmp (
     usuario text primary key,
     mensagem text not null
@@ -646,10 +709,10 @@ begin
     select coalesce(max(ordem), -1) + 1 into v_ordem from public.projetos where status = v_status;
     insert into public.projetos (
       nome, descricao, responsavel, responsavel_usuario, prazo, data_cadastro, data_inicio,
-      status, prioridade_alta, ordem, criado_por, criado_por_id
+      status, prioridade_alta, ordem, criado_por, criado_por_id, cliente_id
     ) values (
       v_nome, v_desc, v_resp, v_resp_usuario, v_fim, coalesce(v_cadastro, current_date), v_inicio,
-      v_status, v_pri, v_ordem, v_eu, v_uid
+      v_status, v_pri, v_ordem, v_eu, v_uid, v_cliente
     ) returning id into v_id;
   else
     select coalesce(responsavel_usuario, '') into v_resp_antigo
@@ -671,6 +734,7 @@ begin
       data_inicio = v_inicio,
       status = v_status,
       prioridade_alta = v_pri,
+      cliente_id = case when v_tem_cliente then v_cliente else cliente_id end,
       atualizado_em = now()
     where id = v_id;
 
@@ -1322,7 +1386,8 @@ grant usage on schema public to authenticated;
 grant select, insert, update, delete on
   public.perfis, public.projetos, public.projeto_acoes, public.projeto_equipe,
   public.projeto_registros, public.projeto_entregaveis, public.projeto_comentarios,
-  public.projeto_modelos, public.avisos, public.tags, public.projeto_tags
+  public.projeto_modelos, public.avisos, public.tags, public.projeto_tags,
+  public.gestao_clientes, public.gestao_cliente_passos
 to authenticated;
 grant select on public.projeto_convites to authenticated;
 revoke insert, update, delete on public.projeto_convites from authenticated, anon;
@@ -1331,8 +1396,33 @@ revoke all on
   public.perfis, public.projetos, public.projeto_acoes, public.projeto_equipe,
   public.projeto_registros, public.projeto_entregaveis, public.projeto_comentarios,
   public.projeto_modelos, public.avisos, public.projeto_convites,
-  public.tags, public.projeto_tags
+  public.tags, public.projeto_tags, public.gestao_clientes, public.gestao_cliente_passos
 from anon;
+
+alter table public.gestao_clientes enable row level security;
+alter table public.gestao_cliente_passos enable row level security;
+
+drop policy if exists clientes_dono on public.gestao_clientes;
+create policy clientes_dono on public.gestao_clientes for all to authenticated
+  using (dono_id = auth.uid())
+  with check (dono_id = auth.uid());
+drop policy if exists clientes_ler_projeto on public.gestao_clientes;
+create policy clientes_ler_projeto on public.gestao_clientes for select to authenticated
+  using (exists (
+    select 1 from public.projetos pr
+    where pr.cliente_id = gestao_clientes.id and public.membro_do_projeto(pr.id)
+  ));
+
+drop policy if exists passos_dono on public.gestao_cliente_passos;
+create policy passos_dono on public.gestao_cliente_passos for all to authenticated
+  using (exists (
+    select 1 from public.gestao_clientes c
+    where c.id = gestao_cliente_passos.cliente_id and c.dono_id = auth.uid()
+  ))
+  with check (exists (
+    select 1 from public.gestao_clientes c
+    where c.id = gestao_cliente_passos.cliente_id and c.dono_id = auth.uid()
+  ));
 
 insert into storage.buckets (id, name, public, file_size_limit)
 values ('entregaveis', 'entregaveis', false, 3145728)

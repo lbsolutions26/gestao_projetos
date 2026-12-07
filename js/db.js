@@ -1,7 +1,8 @@
 (function (root) {
   const SELECT_PROJETO = `
     id, nome, descricao, responsavel, responsavel_usuario, prazo, data_cadastro, data_inicio,
-    status, prioridade_alta, atrasado, ordem, criado_em, criado_por,
+    status, prioridade_alta, atrasado, ordem, criado_em, criado_por, cliente_id,
+    cliente:gestao_clientes(id, nome),
     acoes:projeto_acoes(id, texto, nivel, feito, prioridade_alta, atrasado, ordem, responsavel, responsavel_usuario),
     registros:projeto_registros(id, data, etapa, rotulo, titulo, texto, cor, ordem),
     equipe:projeto_equipe(id, nome, usuario, ordem),
@@ -148,6 +149,8 @@
       comentarios,
       tags: Array.isArray(row.tags) ? row.tags : [],
       modelo: temModelo,
+      clienteId: row.cliente_id ? Number(row.cliente_id) : (row.cliente && row.cliente.id ? Number(row.cliente.id) : null),
+      clienteNome: (row.cliente && row.cliente.nome) || "",
     };
   }
 
@@ -652,6 +655,161 @@
     return etapas;
   }
 
+  const TIPOS_PASSO = [
+    { id: "orcamento", nome: "Orçamento" },
+    { id: "cobranca", nome: "Cobrança" },
+    { id: "retorno", nome: "Retorno" },
+    { id: "outro", nome: "Outro" },
+  ];
+
+  function normalizarTiposPasso(bruto) {
+    const lista = Array.isArray(bruto) ? bruto : [];
+    const vistas = new Set(TIPOS_PASSO.map((t) => t.nome.toLowerCase()));
+    const saida = [];
+    for (const item of lista) {
+      const nome = String((item && item.nome) || "").trim().slice(0, 40);
+      const id = String((item && item.id) || "").replace(/[^a-z0-9]/gi, "").slice(0, 20);
+      const chave = nome.toLowerCase();
+      if (!nome || !id || vistas.has(chave)) continue;
+      vistas.add(chave);
+      saida.push({ id, nome });
+      if (saida.length >= 24) break;
+    }
+    return saida;
+  }
+
+  function mapPasso(r) {
+    return {
+      id: r.id,
+      tipo: r.tipo || "Outro",
+      texto: r.texto || "",
+      data: dataDia(r.data),
+      feito: !!r.feito,
+      ordem: Number(r.ordem) || 0,
+    };
+  }
+
+  function mapCliente(row) {
+    const passos = (row.passos || []).map(mapPasso).sort((a, b) => {
+      if (a.feito !== b.feito) return a.feito ? 1 : -1;
+      if (a.data < b.data) return -1;
+      if (a.data > b.data) return 1;
+      return (Number(a.ordem) || 0) - (Number(b.ordem) || 0);
+    });
+    return {
+      id: row.id,
+      nome: row.nome || "",
+      contato: row.contato || "",
+      nota: row.nota || "",
+      passos,
+    };
+  }
+
+  async function listarClientes() {
+    const res = await sb.from("gestao_clientes")
+      .select("id, nome, contato, nota, passos:gestao_cliente_passos(id, tipo, texto, data, feito, ordem)")
+      .eq("dono_id", eu.id)
+      .order("nome");
+    exigir(res);
+    return (res.data || []).map(mapCliente);
+  }
+
+  function passosValidos(lista) {
+    return (Array.isArray(lista) ? lista : []).slice(0, 30).map((p, i) => {
+      const texto = String(p.texto || "").trim().slice(0, 300);
+      const data = String(p.data || "").slice(0, 10);
+      if (!texto || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return null;
+      return {
+        id: Number(p.id) || null,
+        tipo: String(p.tipo || "Outro").trim().slice(0, 40) || "Outro",
+        texto,
+        data,
+        feito: !!p.feito,
+        ordem: i,
+      };
+    }).filter(Boolean);
+  }
+
+  async function salvarCliente(body) {
+    if (!sb || !eu.id) throw new Error("Entre de novo para gravar o cliente.");
+    const nome = String(body.nome || "").trim().slice(0, 160);
+    if (!nome) throw new Error("Informe o nome do cliente.");
+    const linha = {
+      nome,
+      contato: String(body.contato || "").trim().slice(0, 160) || null,
+      nota: String(body.nota || "").trim().slice(0, 2000) || null,
+    };
+    let id = Number(body.id) || null;
+    if (id) {
+      exigir(await sb.from("gestao_clientes").update(linha).eq("id", id).eq("dono_id", eu.id));
+    } else {
+      const ins = await sb.from("gestao_clientes").insert({ ...linha, dono_id: eu.id }).select("id").single();
+      exigir(ins);
+      id = ins.data.id;
+    }
+    const passos = passosValidos(body.passos);
+    const manter = passos.filter((p) => p.id);
+    let apagar = sb.from("gestao_cliente_passos").delete().eq("cliente_id", id);
+    if (manter.length) apagar = apagar.not("id", "in", `(${manter.map((p) => p.id).join(",")})`);
+    exigir(await apagar);
+    for (const passo of manter) {
+      exigir(await sb.from("gestao_cliente_passos").update({
+        tipo: passo.tipo,
+        texto: passo.texto,
+        data: passo.data,
+        feito: passo.feito,
+        ordem: passo.ordem,
+      }).eq("id", passo.id).eq("cliente_id", id));
+    }
+    const novos = passos.filter((p) => !p.id);
+    if (novos.length) {
+      exigir(await sb.from("gestao_cliente_passos").insert(novos.map((p) => ({
+        cliente_id: id,
+        tipo: p.tipo,
+        texto: p.texto,
+        data: p.data,
+        feito: p.feito,
+        ordem: p.ordem,
+      }))));
+    }
+    const lista = await listarClientes();
+    return lista.find((c) => Number(c.id) === Number(id)) || { id, nome, contato: linha.contato || "", nota: linha.nota || "", passos };
+  }
+
+  async function marcarPasso(id, feito) {
+    exigir(await sb.from("gestao_cliente_passos").update({ feito: !!feito }).eq("id", Number(id)));
+  }
+
+  async function apagarCliente(id) {
+    exigir(await sb.from("gestao_clientes").delete().eq("id", Number(id)).eq("dono_id", eu.id));
+  }
+
+  async function ligarClienteProjeto(projetoId, clienteId) {
+    const valor = clienteId ? Number(clienteId) : null;
+    exigir(await sb.from("projetos").update({ cliente_id: valor }).eq("id", Number(projetoId)));
+  }
+
+  async function carregarTiposPasso() {
+    if (!sb || !eu.id) return [];
+    const res = await sb.from("perfis").select("tipos_passo").eq("id", eu.id).maybeSingle();
+    if (res.error) return [];
+    return normalizarTiposPasso(res.data && res.data.tipos_passo);
+  }
+
+  async function salvarTiposPasso(lista) {
+    if (!sb || !eu.id) throw new Error("Entre de novo para gravar o tipo.");
+    const tipos = normalizarTiposPasso(lista);
+    const res = await sb.from("perfis").update({ tipos_passo: tipos }).eq("id", eu.id);
+    if (res.error) {
+      const bruto = String(res.error.message || "");
+      if (/tipos_passo|schema cache|column/i.test(bruto)) {
+        throw new Error("Falta a coluna dos tipos. Rode supabase/schema.sql no SQL Editor do Supabase.");
+      }
+      throw falha(res.error);
+    }
+    return tipos;
+  }
+
   async function carregarEu() {
     const sessao = await sb.auth.getUser();
     const user = sessao.data && sessao.data.user;
@@ -771,5 +929,13 @@
     painelAssinaturas,
     criarDiretorio,
     definirBases,
+    tiposPasso: TIPOS_PASSO,
+    listarClientes,
+    salvarCliente,
+    marcarPasso,
+    apagarCliente,
+    ligarClienteProjeto,
+    carregarTiposPasso,
+    salvarTiposPasso,
   };
 })(window);

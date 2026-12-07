@@ -304,6 +304,9 @@
     }
     .modal.dentro .modal-topo h2 { color: #fff; font-size: 1.5rem; font-weight: 700; }
     .modal.dentro .modal-onde { color: #90caf9; }
+    .modal-cliente-nome { margin: 4px 0 0; color: #1565c0; font-weight: 700; }
+    .modal-cliente-nome[hidden] { display: none !important; }
+    .modal.dentro .modal-cliente-nome { color: #fff; }
     .modal.dentro #btnFecharProjeto,
     .modal.dentro #btnFecharProjeto:hover { color: #fff; font-size: 1.6rem; }
     .modal-miolo {
@@ -497,6 +500,64 @@
     .crono-tabela tbody th { background: #f7f9fb; }
     .crono-tabela tbody tr:first-child td { background: #e8f5e9; }
     .crono-fonte { margin-top: 18px; color: #90a4ae; font-size: 0.75rem; }
+    .cli-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+    .cli-topo h2 { margin: 0; font-size: 1.15rem; }
+    .cli-bloco { margin: 0 0 22px; }
+    .cli-bloco h2 { font-size: 1.02rem; margin: 0 0 8px; }
+    .cli-vazio { color: #78909c; margin: 0; }
+    .cli-linha {
+      display: flex; gap: 10px; align-items: center; width: 100%;
+      background: #fff; border: 1px solid #e0e0e0; border-radius: 10px;
+      padding: 10px 12px; margin: 0 0 8px; text-align: left;
+    }
+    .cli-linha.atraso { border-color: #ef9a9a; background: #fff8f8; }
+    .cli-linha button, .cli-linha button:hover {
+      flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline;
+      border: none; background: transparent; color: inherit;
+      font: inherit; text-align: left; padding: 0; cursor: pointer; border-radius: 0;
+    }
+    .equipe-chip .cli-projeto-nome, .equipe-chip .cli-projeto-nome:hover {
+      width: auto; height: auto; padding: 0 4px; font-size: 0.84rem;
+    }
+    .cli-quando { font-weight: 800; color: #1565c0; min-width: 58px; }
+    .cli-linha.atraso .cli-quando { color: #c62828; }
+    .cli-tipo { display: block; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; color: #607d8b; }
+    .cli-nome { font-weight: 700; }
+    .cli-meta { color: #607d8b; font-size: 0.82rem; }
+    .ficha[hidden] { display: none !important; }
+    .ficha {
+      position: fixed; inset: 0; z-index: 10001; background: rgba(0,0,0,0.45);
+      display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow: auto;
+    }
+    .ficha-caixa {
+      width: min(760px, 100%); background: #fff; border-radius: 14px; padding: 18px 20px 14px;
+      display: flex; flex-direction: column; gap: 8px; box-shadow: 0 16px 50px rgba(0,0,0,0.2);
+    }
+    .ficha-caixa h2 { margin: 0; }
+    .ficha-caixa label { font-size: 0.82rem; font-weight: 700; color: #455a64; }
+    .ficha-caixa input, .ficha-caixa textarea, .ficha-caixa select {
+      border: 1px solid #cfd8dc; border-radius: 8px; padding: 8px 10px; font: inherit; width: 100%;
+    }
+    .ficha-caixa textarea { min-height: 90px; resize: vertical; }
+    .ficha-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .passo-row {
+      display: grid; grid-template-columns: 150px minmax(0, 1fr) 146px auto auto;
+      gap: 8px; align-items: center; margin-bottom: 8px;
+    }
+    .ficha-caixa .passo-row .feito { width: 18px; height: 18px; padding: 0; }
+    .ficha-caixa .equipe-add input, .ficha-caixa .equipe-add select { width: auto; flex: 1 1 140px; }
+    #tabClientesConta {
+      display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 6px;
+      border-radius: 999px; background: #e53935; color: #fff; font-size: 0.72rem; line-height: 18px;
+    }
+    #tabClientesConta[hidden] { display: none !important; }
+    .passo-row .ico, .passo-row .ico:hover {
+      width: 34px; height: 34px; padding: 0; border: 1px solid #cfd8dc; border-radius: 8px;
+      background: #fff; color: #607d8b; cursor: pointer;
+    }
+    .passo-feito { opacity: 0.55; }
+    .cli-projetos { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cli-acoes { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 6px; }
     @media (max-width: 800px) {
       .kb-col { flex-basis: 86vw; max-width: none; }
       .kb-col.recolhida:not(.aberta) { flex-basis: auto; width: auto; }
@@ -509,6 +570,7 @@
         box-shadow: -8px 0 24px rgba(0,0,0,0.12);
       }
       .toolbar input[type="search"] { min-width: 0; width: 100%; }
+      .passo-row { grid-template-columns: 1fr; }
       .reg-card { grid-template-columns: 1fr; }
       .reg-card .largo, .reg-card .ico { grid-column: auto; grid-row: auto; }
     }
@@ -516,7 +578,9 @@
       body.imprimindo-crono #sidebar-container,
       body.imprimindo-crono .no-print,
       body.imprimindo-crono #panelKanban,
-      body.imprimindo-crono #panelLista { display: none !important; }
+      body.imprimindo-crono #panelLista,
+      body.imprimindo-crono #panelClientes,
+      body.imprimindo-crono #fichaCliente { display: none !important; }
       body.imprimindo-crono .main-content { margin: 0 !important; width: auto !important; }
       body.imprimindo-crono #panelCrono { display: block !important; }
       body.imprimindo-crono .crono-linha { overflow: visible; }
@@ -602,6 +666,9 @@
         <button type="button" class="req-tab" data-tab="crono" id="tabCrono">
           <i class="fa-solid fa-timeline"></i> Cronologia
         </button>
+        <button type="button" class="req-tab" data-tab="clientes" id="tabClientes">
+          <i class="fa-solid fa-user-group"></i> Clientes <span id="tabClientesConta" hidden>0</span>
+        </button>
       </div>
 
       <div class="req-panel active" id="panelKanban">
@@ -632,6 +699,21 @@
         </div>
         <div id="crono"></div>
       </div>
+      <div class="req-panel" id="panelClientes">
+        <div class="cli-topo">
+          <h2>Clientes</h2>
+          <button type="button" class="btn primary" id="btnNovoCliente"><i class="fa-solid fa-plus"></i> Novo cliente</button>
+        </div>
+        <p class="hint">Quem pediu um orçamento, quem vai pagar uma parcela e quem você quer chamar de novo. O topo mostra o que vence hoje. O resto fica na ficha, com a data que você escolher.</p>
+        <div class="cli-bloco">
+          <h2>Hoje e atrasados</h2>
+          <div id="listaAtencao"></div>
+        </div>
+        <div class="cli-bloco">
+          <h2>Todos os clientes</h2>
+          <div id="listaClientes"></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -641,6 +723,7 @@
         <div class="modal-topo-textos">
           <p class="modal-onde" id="modalOnde" hidden>Dentro deste projeto</p>
           <h2 id="modalTitulo">Novo projeto</h2>
+          <p class="modal-cliente-nome" id="modalClienteNome" hidden></p>
         </div>
         <button type="button" class="com-fechar" id="btnFecharProjeto" aria-label="Fechar projeto">&times;</button>
       </div>
@@ -769,12 +852,49 @@
     </form>
   </div>
 
+  <div class="ficha" id="fichaCliente" hidden>
+    <form id="formCliente" class="ficha-caixa">
+      <div class="ficha-topo">
+        <h2 id="fichaClienteTitulo">Novo cliente</h2>
+        <button type="button" class="com-fechar" id="btnFecharCliente" aria-label="Fechar cliente">&times;</button>
+      </div>
+      <label for="cliNome">Nome</label>
+      <input id="cliNome" maxlength="160" required />
+      <label for="cliContato">Telefone ou e-mail</label>
+      <input id="cliContato" maxlength="160" placeholder="Opcional" autocomplete="off" />
+      <label for="cliNota">Nota</label>
+      <textarea id="cliNota" maxlength="2000" placeholder="O que combinaram, o valor da parcela, o que lembrar"></textarea>
+      <label>Próximos passos</label>
+      <p class="hint">Uma frase e uma data. Orçamento, cobrança, retorno ou um tipo seu. Sem data, o passo não entra no topo.</p>
+      <div id="listaPassos"></div>
+      <div class="equipe-add">
+        <button type="button" class="btn" id="btnAddPasso"><i class="fa-solid fa-plus"></i> Adicionar passo</button>
+        <input id="campoTipoPasso" maxlength="40" placeholder="Novo tipo, ex.: Visita" autocomplete="off" />
+        <button type="button" class="btn" id="btnTipoPasso">Criar tipo</button>
+      </div>
+      <label>Projetos deste cliente</label>
+      <p class="hint" id="cliProjetoTrava">Salve o cliente antes de ligar um projeto.</p>
+      <div class="cli-projetos" id="listaProjetosCliente"></div>
+      <div class="equipe-add" id="ligaProjeto">
+        <select id="selProjetoCliente" aria-label="Projeto para ligar"></select>
+        <button type="button" class="btn" id="btnLigarProjeto">Ligar</button>
+        <button type="button" class="btn" id="btnProjetoDoCliente">Novo projeto deste cliente</button>
+      </div>
+      <div class="cli-acoes">
+        <button type="button" class="btn danger" id="btnApagarCliente" hidden>Excluir</button>
+        <button type="button" class="btn" id="btnCancelarCliente">Cancelar</button>
+        <button type="submit" class="btn primary">Salvar</button>
+      </div>
+    </form>
+  </div>
+
   </div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <script src="js/cronologia.js?v=20261126etapas"></script>
-  <script src="js/db.js?v=20261207sino"></script>
+  <script src="js/db.js?v=20261207clientes"></script>
   <script src="js/sessao.js?v=20261207bases"></script>
-  <script src="js/kanban.js?v=20261207barra"></script>
+  <script src="js/kanban.js?v=20261207clientes"></script>
+  <script src="js/clientes.js?v=20261207clientes"></script>
 </body>
 </html>
