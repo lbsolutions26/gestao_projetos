@@ -514,7 +514,7 @@ begin
     texto text not null,
     primary key (usuario, texto)
   ) on commit drop;
-  delete from pg_acao_resp_tmp;
+  delete from pg_acao_resp_tmp where usuario is not null;
 
   if v_id is not null then
     select coalesce(array_agg(distinct lower(s.x)), array[]::text[])
