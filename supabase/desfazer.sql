@@ -32,6 +32,13 @@ drop table if exists public.projeto_acoes cascade;
 drop table if exists public.projetos cascade;
 drop table if exists public.perfis cascade;
 
+drop function if exists public.definir_bases_conta(text, bigint[]);
+drop function if exists public.criar_diretorio(text);
+drop function if exists public.minhas_pessoas_base();
+drop function if exists public.canonizar_login(text, text[]);
+drop table if exists public.perfil_diretorios;
+drop table if exists public.diretorio_pessoas;
+drop table if exists public.diretorios;
 drop function if exists public.painel_assinaturas();
 drop function if exists public.sou_gestor();
 drop table if exists public.gestores;

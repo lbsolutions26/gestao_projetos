@@ -77,6 +77,9 @@
     .container { max-width: 1600px; margin: 0 auto; }
     .hint { color: #546e7a; margin-top: -6px; }
     .hint.sgc { color: #1565c0; font-weight: 700; }
+    .hint.base { color: #3949ab; font-weight: 700; }
+    #campoResp.sgc { border-color: #90caf9; background: #e3f2fd; }
+    #campoResp.base { border-color: #c5cae9; background: #eef0f8; }
     .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
     .toolbar input[type="search"], .toolbar select {
       border: 1px solid #cfd8dc; border-radius: 8px; padding: 8px 10px; font: inherit; background: #fff;
@@ -200,6 +203,7 @@
     .acao-row input[type="text"] { flex: 1 1 280px; min-width: 180px; width: auto; padding: 8px 10px; }
     .acao-row input.acao-resp { flex: 1 1 140px; min-width: 120px; max-width: 200px; }
     .acao-row input.acao-resp.sgc { border-color: #90caf9; background: #e3f2fd; }
+    .acao-row input.acao-resp.base { border-color: #c5cae9; background: #eef0f8; }
     .modal .acao-row select {
       flex: 0 1 12.5rem; width: auto; min-width: 9rem; max-width: 100%;
       padding: 6px 8px;
@@ -241,6 +245,12 @@
     .assin-projetos { list-style: none; margin: 0; padding: 0; }
     .assin-projetos li { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; padding: 4px 0; }
     .assin-status { font-size: 12px; font-weight: 700; color: #546e7a; }
+    .assin-bases { background: #fff; border: 1px solid #e6e6e6; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
+    .assin-bases ul { list-style: none; margin: 8px 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+    .assin-bases li span, .assin-rotulo { color: #607d8b; font-size: 13px; }
+    .assin-rotulo { margin: 6px 0 4px; font-weight: 700; }
+    .assin-bases-pessoa { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 8px; }
+    .assin-bases-pessoa label { display: flex; align-items: center; gap: 6px; font-weight: 700; }
     .tag { display: inline-block; margin: 0 6px 6px 0; padding: 2px 8px; border-radius: 999px; color: #fff; font-size: 12px; }
     .tag-opcao { border: 1px solid #cfd8dc; background: #fff; color: #263238; border-radius: 999px; padding: 4px 10px; margin: 0 6px 6px 0; cursor: pointer; }
     .tag-opcao.on { color: #fff; border-color: transparent; }
@@ -256,6 +266,7 @@
       border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 0.84rem;
     }
     .equipe-chip.sgc { background: #e3f2fd; border-color: #90caf9; color: #0d47a1; }
+    .equipe-chip.base { background: #eef0f8; border-color: #c5cae9; color: #283593; }
     .equipe-chip .login { font-size: 0.75rem; font-weight: 700; }
     .equipe-chip button, .equipe-chip button:hover {
       width: 22px; height: 22px; padding: 0; border: none; border-radius: 999px;
@@ -528,7 +539,16 @@
       <h1>Gestão de assinaturas</h1>
       <button type="button" class="btn" id="btnFecharAssinaturas">Voltar ao quadro</button>
     </div>
-    <p class="hint">Só a sua conta vê estes números. Clique em uma pessoa para abrir os projetos dela. A lista inclui as contas que já existiam neste mesmo login.</p>
+    <p class="hint">Só a sua conta vê estes números. Clique em uma pessoa para abrir as bases e os projetos dela. Conta nova nasce sem base externa. Quem já tem conta nesta página continua na lista de responsável de todo mundo.</p>
+    <div class="assin-bases" id="blocoBases">
+      <strong>Bases de pessoas</strong>
+      <p class="hint">Cada base é uma lista de fora, como a Cofelma. Marque a base na conta de quem pode vê-la no campo Responsável.</p>
+      <ul id="listaBases"></ul>
+      <div class="equipe-add">
+        <input id="campoNovaBase" maxlength="80" placeholder="Nome da nova base, ex.: Customic" autocomplete="off" />
+        <button type="button" class="btn" id="btnNovaBase">Cadastrar base</button>
+      </div>
+    </div>
     <div class="assin-cards" id="assinCards"></div>
     <div id="assinTabela"></div>
   </section>
@@ -633,7 +653,7 @@
       <input id="campoResp" list="listaUsuariosSgc" maxlength="100" placeholder="Nome ou usuário" autocomplete="off" />
       <p class="hint" id="marcaResp">Escolha um usuário para receber as atualizações, ou escreva um nome.</p>
       <label for="campoEquipe">Equipe de apoio</label>
-      <p class="hint">Quem apoia o projeto, além do responsável. Escolha um usuário cadastrado para o nome ficar marcado e essa pessoa receber as atualizações no sino. Um nome sem cadastro também pode ser escrito.</p>
+      <p class="hint">Quem apoia o projeto, além do responsável. Escolha um usuário com conta nesta página para receber as atualizações no sino. Se o gestor liberou uma base na sua conta, as pessoas dessa base também aparecem: o nome fica gravado, mas o aviso só chega para quem tem conta aqui. Um nome sem cadastro também pode ser escrito.</p>
       <div id="listaEquipe"></div>
       <div class="equipe-add">
         <input id="campoEquipe" list="listaUsuariosSgc" maxlength="120" placeholder="Nome ou usuário" autocomplete="off" />
@@ -678,7 +698,7 @@
           <label>Ações</label>
           <button type="button" class="btn" id="btnAddAcao"><i class="fa-solid fa-plus"></i> Adicionar ação</button>
         </div>
-        <p class="hint">Checklist em níveis. A seta da direita desce um nível (até o 3) e a da esquerda sobe. Alta e Atrasado marcam a ação, separado das datas do projeto. Cada ação tem um responsável: escolha um usuário cadastrado para essa pessoa receber o aviso no sino, ou escreva um nome. A lista começa com Pesquisa, Criação de arte, Gráfica / orçamento e Outra. Criar etapa grava um nome só desta conta. Texto livre deixa escrever a ação. O ícone de cópia duplica uma ação para editar.</p>
+        <p class="hint">Checklist em níveis. A seta da direita desce um nível (até o 3) e a da esquerda sobe. Alta e Atrasado marcam a ação, separado das datas do projeto. Cada ação tem um responsável. Quem tem conta nesta página recebe o aviso no sino. As bases liberadas na sua conta também entram na lista, sem aviso. A lista começa com Pesquisa, Criação de arte, Gráfica / orçamento e Outra. Criar etapa grava um nome só desta conta. Texto livre deixa escrever a ação. O ícone de cópia duplica uma ação para editar.</p>
         <div id="listaAcoes"></div>
       </div>
       <div class="acoes-editor">
@@ -731,8 +751,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <script src="js/cronologia.js?v=20261126etapas"></script>
-  <script src="js/db.js?v=20261126assinaturas"></script>
-  <script src="js/sessao.js?v=20261126projetos"></script>
-  <script src="js/kanban.js?v=20261126tags"></script>
+  <script src="js/db.js?v=20261207bases"></script>
+  <script src="js/sessao.js?v=20261207bases"></script>
+  <script src="js/kanban.js?v=20261207bases"></script>
 </body>
 </html>

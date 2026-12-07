@@ -173,8 +173,31 @@
       </li>`).join("")}</ul>`;
   }
 
+  function htmlBasesPessoa(p, diretorios) {
+    if (!p.usuario) return `<p class="acao-vazia">Esta conta ainda não tem usuário para receber uma base.</p>`;
+    if (!diretorios.length) return `<p class="acao-vazia">Nenhuma base cadastrada.</p>`;
+    const marcadas = new Set((Array.isArray(p.bases) ? p.bases : []).map((id) => Number(id)));
+    return `<div class="assin-bases-pessoa">${diretorios.map((d) => `
+      <label>
+        <input type="checkbox" data-base="${Number(d.id)}" data-usuario="${escapeHtml(p.usuario)}" ${marcadas.has(Number(d.id)) ? "checked" : ""} />
+        ${escapeHtml(d.nome)}
+      </label>`).join("")}</div>`;
+  }
+
+  function htmlListaBases(diretorios) {
+    const box = document.getElementById("listaBases");
+    if (!box) return;
+    if (!diretorios.length) {
+      box.innerHTML = `<li class="acao-vazia">Nenhuma base ainda.</li>`;
+      return;
+    }
+    box.innerHTML = diretorios.map((d) => `<li><strong>${escapeHtml(d.nome)}</strong> <span>${Number(d.pessoas) || 0} pessoas</span></li>`).join("");
+  }
+
   function htmlAssinaturas(dados) {
     dados = dados || {};
+    const diretorios = Array.isArray(dados.diretorios) ? dados.diretorios : [];
+    htmlListaBases(diretorios);
     const cards = document.getElementById("assinCards");
     const tabela = document.getElementById("assinTabela");
     const numeros = [
@@ -212,7 +235,11 @@
               <td>${Number(p.participa) || 0}</td>
             </tr>
             <tr class="assin-detalhe" hidden>
-              <td colspan="6">${htmlProjetos(p.projetos)}</td>
+              <td colspan="6">
+                <p class="assin-rotulo">Bases nesta conta</p>
+                ${htmlBasesPessoa(p, diretorios)}
+                ${htmlProjetos(p.projetos)}
+              </td>
             </tr>
           `).join("")}
         </tbody>
@@ -236,6 +263,7 @@
     if (!gestor) return;
     botao.hidden = false;
     document.getElementById("assinTabela").addEventListener("click", (ev) => {
+      if (ev.target.closest("input, label")) return;
       const linha = ev.target.closest("tr.assin-pessoa");
       if (!linha || !painel.contains(linha)) return;
       const det = linha.nextElementSibling;
@@ -243,6 +271,23 @@
       const aberto = det.hidden;
       det.hidden = !aberto;
       linha.setAttribute("aria-expanded", aberto ? "true" : "false");
+    });
+    document.getElementById("assinTabela").addEventListener("change", async (ev) => {
+      const box = ev.target.closest("input[data-base]");
+      if (!box) return;
+      const usuario = box.dataset.usuario;
+      const ids = [...document.querySelectorAll("#assinTabela input[data-base]")]
+        .filter((el) => el.dataset.usuario === usuario && el.checked)
+        .map((el) => Number(el.dataset.base));
+      box.disabled = true;
+      try {
+        await window.GestaoDB.definirBases(usuario, ids);
+      } catch (err) {
+        box.checked = !box.checked;
+        alert(err.message);
+      } finally {
+        box.disabled = false;
+      }
     });
     const abrir = async () => {
       painel.hidden = false;
@@ -253,6 +298,26 @@
         document.getElementById("assinTabela").innerHTML = `<p class="acao-vazia">${escapeHtml(err.message)}</p>`;
       }
     };
+    async function criarBase() {
+      const campo = document.getElementById("campoNovaBase");
+      const nome = campo ? campo.value.trim() : "";
+      if (!nome) return;
+      try {
+        await window.GestaoDB.criarDiretorio(nome);
+        campo.value = "";
+        await abrir();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+    const btnBase = document.getElementById("btnNovaBase");
+    const campoBase = document.getElementById("campoNovaBase");
+    if (btnBase) btnBase.addEventListener("click", criarBase);
+    if (campoBase) campoBase.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      criarBase();
+    });
     botao.addEventListener("click", abrir);
     document.getElementById("btnFecharAssinaturas").addEventListener("click", () => { painel.hidden = true; });
   }

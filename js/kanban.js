@@ -29,6 +29,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   let editandoId = null;
   let equipeEdit = [];
   let responsavelUsuario = "";
+  let responsavelConta = false;
+  let responsavelBase = "";
   let acoesEdit = [];
   let registrosEdit = [];
   let dragId = null;
@@ -120,10 +122,20 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function rotuloUsuario(u) {
+    const base = u.base ? ` · ${u.base}` : "";
     if (u.nome && u.nome.toLowerCase() !== String(u.usuario || "").toLowerCase()) {
-      return `${u.nome} (${u.usuario})`;
+      return `${u.nome} (${u.usuario})${base}`;
     }
-    return u.usuario;
+    return `${u.usuario}${base}`;
+  }
+
+  function pessoaDe(u, nome) {
+    return {
+      nome: String(nome || u.nome || u.usuario || "").slice(0, 120),
+      usuario: u.usuario || "",
+      conta: !!u.conta,
+      base: u.base || "",
+    };
   }
 
   function preencherUsuarios() {
@@ -133,19 +145,41 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function resolverPessoa(bruto) {
-    const texto = String(bruto || "").trim();
+    const texto = String(bruto || "").trim().replace(/\s·\s.+$/, "").trim();
     if (!texto) return null;
     const composto = texto.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
     if (composto) {
       const login = composto[2].trim().toLowerCase();
       const achou = usuariosSgc.find((u) => String(u.usuario).toLowerCase() === login);
-      if (achou) return { nome: composto[1].trim() || achou.nome, usuario: achou.usuario };
+      if (achou) return pessoaDe(achou, composto[1].trim() || achou.nome);
     }
     const porLogin = usuariosSgc.find((u) => String(u.usuario).toLowerCase() === texto.toLowerCase());
-    if (porLogin) return { nome: porLogin.nome, usuario: porLogin.usuario };
+    if (porLogin) return pessoaDe(porLogin);
     const porNome = usuariosSgc.filter((u) => String(u.nome || "").toLowerCase() === texto.toLowerCase());
-    if (porNome.length === 1) return { nome: porNome[0].nome, usuario: porNome[0].usuario };
-    return { nome: texto.slice(0, 120), usuario: "" };
+    if (porNome.length === 1) return pessoaDe(porNome[0]);
+    return { nome: texto.slice(0, 120), usuario: "", conta: false, base: "" };
+  }
+
+  function enriquecerPessoa(nome, usuario) {
+    const login = String(usuario || "").trim();
+    const achou = login
+      ? usuariosSgc.find((u) => String(u.usuario).toLowerCase() === login.toLowerCase())
+      : null;
+    if (achou) return pessoaDe(achou, nome || achou.nome);
+    return { nome: String(nome || login).slice(0, 120), usuario: login, conta: false, base: "" };
+  }
+
+  function textoPessoa(pessoa) {
+    if (!pessoa) return "";
+    if (pessoa.conta) {
+      return pessoa.usuario && pessoa.usuario.toLowerCase() !== String(pessoa.nome || "").toLowerCase()
+        ? `Usuário @${pessoa.usuario}. Recebe as atualizações no sino.`
+        : "Usuário cadastrado. Recebe as atualizações no sino.";
+    }
+    if (pessoa.usuario && pessoa.base) return `Pessoa da ${pessoa.base}. Sem conta nesta página, não recebe aviso.`;
+    if (pessoa.usuario) return `Usuário @${pessoa.usuario}. Sem conta nesta página, não recebe aviso.`;
+    if (pessoa.nome) return "Nome sem cadastro. Não recebe aviso.";
+    return "Escolha um usuário para receber as atualizações, ou escreva um nome.";
   }
 
   function sincronizarResponsavel(aoSair) {
@@ -153,26 +187,27 @@ document.addEventListener("DOMContentLoaded", async () => {
     const marca = document.getElementById("marcaResp");
     let pessoa = resolverPessoa(campo.value);
     if (aoSair && pessoa && pessoa.usuario) {
-      const atual = campo.value.trim();
-      const composto = atual.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
-      if (composto || atual.toLowerCase() === pessoa.usuario.toLowerCase()) {
-        campo.value = pessoa.nome.slice(0, 100);
-        pessoa = resolverPessoa(campo.value);
+      campo.value = pessoa.nome.slice(0, 100);
+      const deNovo = resolverPessoa(campo.value);
+      if (deNovo && deNovo.usuario) pessoa = deNovo;
+    }
+    if ((!pessoa || !pessoa.usuario) && responsavelUsuario) {
+      const guardada = usuariosSgc.find((u) => String(u.usuario).toLowerCase() === responsavelUsuario.toLowerCase());
+      const nomeAtual = pessoa ? pessoa.nome : campo.value.trim();
+      if (guardada && String(guardada.nome || "").trim().toLowerCase() === String(nomeAtual || "").trim().toLowerCase()) {
+        pessoa = pessoaDe(guardada, nomeAtual);
       }
     }
     responsavelUsuario = pessoa && pessoa.usuario ? pessoa.usuario : "";
+    responsavelConta = !!(pessoa && pessoa.conta);
+    responsavelBase = pessoa && pessoa.base ? pessoa.base : "";
+    campo.classList.toggle("sgc", responsavelConta);
+    campo.classList.toggle("base", !!responsavelUsuario && !responsavelConta);
     if (!marca) return;
-    marca.classList.toggle("sgc", !!responsavelUsuario);
-    if (responsavelUsuario) {
-      const login = responsavelUsuario.toLowerCase() === String(pessoa.nome || "").toLowerCase()
-        ? "Usuário cadastrado. Recebe as atualizações no sino."
-        : `Usuário @${responsavelUsuario}. Recebe as atualizações no sino.`;
-      marca.textContent = login;
-    } else if (campo.value.trim()) {
-      marca.textContent = "Nome sem cadastro. Não recebe aviso.";
-    } else {
-      marca.textContent = "Escolha um usuário para receber as atualizações, ou escreva um nome.";
-    }
+    marca.classList.toggle("sgc", responsavelConta);
+    marca.classList.toggle("base", !!responsavelUsuario && !responsavelConta);
+    if (pessoa && (pessoa.usuario || pessoa.nome)) marca.textContent = textoPessoa(pessoa);
+    else marca.textContent = "Escolha um usuário para receber as atualizações, ou escreva um nome.";
   }
 
   function linkConvite(token) {
@@ -285,7 +320,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       return;
     }
     box.innerHTML = `<div class="equipe-chips">${equipeEdit.map((e, i) => `
-      <span class="equipe-chip${e.usuario ? " sgc" : ""}" ${e.usuario ? `title="Recebe atualizações no sino"` : ""}>
+      <span class="equipe-chip${e.conta ? " sgc" : ""}${e.usuario && !e.conta ? " base" : ""}" title="${escapeHtml(textoPessoa(e))}">
         <span>${escapeHtml(e.nome)}</span>
         ${e.usuario && e.usuario.toLowerCase() !== e.nome.toLowerCase() ? `<span class="login">@${escapeHtml(e.usuario)}</span>` : ""}
         <button type="button" data-equipe-remover="${i}" aria-label="Remover ${escapeHtml(e.nome)}">&times;</button>
@@ -549,14 +584,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("campoModelo").checked = !!(projeto && projeto.modelo);
     document.getElementById("campoNome").value = projeto ? projeto.nome : "";
     document.getElementById("campoDesc").value = projeto ? projeto.descricao || "" : "";
-    document.getElementById("campoResp").value = projeto ? projeto.responsavel || "" : "";
-    responsavelUsuario = projeto ? projeto.responsavelUsuario || "" : "";
+    const respAberto = enriquecerPessoa(projeto ? projeto.responsavel : "", projeto ? projeto.responsavelUsuario : "");
+    document.getElementById("campoResp").value = projeto ? respAberto.nome || "" : "";
+    responsavelUsuario = projeto ? respAberto.usuario || "" : "";
+    responsavelConta = projeto ? !!respAberto.conta : false;
+    responsavelBase = projeto ? respAberto.base || "" : "";
     sincronizarResponsavel(false);
     document.getElementById("campoEquipe").value = "";
-    equipeEdit = (projeto && Array.isArray(projeto.equipe) ? projeto.equipe : []).map((e) => ({
-      nome: e.nome || "",
-      usuario: e.usuario || "",
-    }));
+    equipeEdit = (projeto && Array.isArray(projeto.equipe) ? projeto.equipe : []).map((e) => enriquecerPessoa(e.nome, e.usuario));
     renderEquipe();
     renderTagsProjeto();
     carregarConvites();
@@ -578,16 +613,21 @@ document.addEventListener("DOMContentLoaded", async () => {
       cor: r.cor || "",
     }));
     renderRegistrosEditor();
-    acoesEdit = (projeto && Array.isArray(projeto.acoes) ? projeto.acoes : []).map((a) => ({
-      id: a.id,
-      texto: a.texto || "",
-      nivel: Math.min(3, Math.max(1, Number(a.nivel) || 1)),
-      feito: !!a.feito,
-      prioridadeAlta: !!a.prioridadeAlta,
-      atrasado: !!a.atrasado,
-      responsavel: a.responsavel || "",
-      responsavelUsuario: a.responsavelUsuario || "",
-    }));
+    acoesEdit = (projeto && Array.isArray(projeto.acoes) ? projeto.acoes : []).map((a) => {
+      const pessoaAcao = enriquecerPessoa(a.responsavel, a.responsavelUsuario);
+      return {
+        id: a.id,
+        texto: a.texto || "",
+        nivel: Math.min(3, Math.max(1, Number(a.nivel) || 1)),
+        feito: !!a.feito,
+        prioridadeAlta: !!a.prioridadeAlta,
+        atrasado: !!a.atrasado,
+        responsavel: pessoaAcao.nome || a.responsavel || "",
+        responsavelUsuario: pessoaAcao.usuario || "",
+        conta: !!pessoaAcao.conta,
+        base: pessoaAcao.base || "",
+      };
+    });
     renderAcoesEditor();
     abaModal("projeto");
     renderEntregaveis();
@@ -655,7 +695,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           <input type="checkbox" data-feito="${i}" ${a.feito ? "checked" : ""} aria-label="Concluir ação ${i + 1}" />
           <select data-termo="${i}" aria-label="Termo da ação ${i + 1}">${opcoesTermo(a.texto)}</select>
           <input type="text" data-texto="${i}" maxlength="300" value="${escapeHtml(a.texto)}" placeholder="Descreva a ação" ${termoIdDoTexto(a.texto) ? "readonly" : ""} />
-          <input type="text" class="acao-resp${a.responsavelUsuario ? " sgc" : ""}" data-resp="${i}" list="listaUsuariosSgc" maxlength="100" value="${escapeHtml(a.responsavel || "")}" placeholder="Responsável" aria-label="Responsável da ação ${i + 1}" title="${escapeHtml(tituloRespAcao(a))}" autocomplete="off" />
+          <input type="text" class="acao-resp${a.conta ? " sgc" : ""}${a.responsavelUsuario && !a.conta ? " base" : ""}" data-resp="${i}" list="listaUsuariosSgc" maxlength="100" value="${escapeHtml(a.responsavel || "")}" placeholder="Responsável" aria-label="Responsável da ação ${i + 1}" title="${escapeHtml(tituloRespAcao(a))}" autocomplete="off" />
           <button type="button" class="marca${a.prioridadeAlta ? " on alta" : ""}" data-prioridade="${i}" aria-pressed="${a.prioridadeAlta ? "true" : "false"}">Alta</button>
           <button type="button" class="marca${a.atrasado ? " on atraso" : ""}" data-atraso="${i}" aria-pressed="${a.atrasado ? "true" : "false"}">Atrasado</button>
           <button type="button" class="ico" data-duplicar="${i}" title="Duplicar ação" aria-label="Duplicar ação">
@@ -674,11 +714,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function tituloRespAcao(a) {
-    if (a.responsavelUsuario) {
+    if (a.conta && a.responsavelUsuario) {
       return a.responsavelUsuario.toLowerCase() === String(a.responsavel || "").toLowerCase()
         ? "Usuário cadastrado. Recebe aviso no sino."
         : `Usuário @${a.responsavelUsuario}. Recebe aviso no sino.`;
     }
+    if (a.responsavelUsuario && a.base) return `Pessoa da ${a.base}. Sem conta nesta página, não recebe aviso.`;
+    if (a.responsavelUsuario) return `Usuário @${a.responsavelUsuario}. Sem conta nesta página, não recebe aviso.`;
     if (a.responsavel) return "Nome sem cadastro. Não recebe aviso.";
     return "Responsável desta ação";
   }
@@ -691,15 +733,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!pessoa) {
       acoesEdit[i].responsavel = "";
       acoesEdit[i].responsavelUsuario = "";
+      acoesEdit[i].conta = false;
+      acoesEdit[i].base = "";
     } else if (pessoa.usuario) {
       acoesEdit[i].responsavel = String(pessoa.nome || "").slice(0, 100);
       acoesEdit[i].responsavelUsuario = pessoa.usuario;
+      acoesEdit[i].conta = !!pessoa.conta;
+      acoesEdit[i].base = pessoa.base || "";
     } else {
       const igual = String(acoesEdit[i].responsavel || "").trim().toLowerCase() === String(pessoa.nome || "").trim().toLowerCase();
       acoesEdit[i].responsavel = String(pessoa.nome || "").slice(0, 100);
-      if (!igual) acoesEdit[i].responsavelUsuario = "";
+      if (!igual) {
+        acoesEdit[i].responsavelUsuario = "";
+        acoesEdit[i].conta = false;
+        acoesEdit[i].base = "";
+      }
     }
-    el.classList.toggle("sgc", !!acoesEdit[i].responsavelUsuario);
+    el.classList.toggle("sgc", !!acoesEdit[i].conta);
+    el.classList.toggle("base", !!acoesEdit[i].responsavelUsuario && !acoesEdit[i].conta);
     el.title = tituloRespAcao(acoesEdit[i]);
   }
 
@@ -723,14 +774,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     const legado = !!modelo.legado;
     document.getElementById("campoNome").value = modelo.nome || "";
     document.getElementById("campoDesc").value = legado ? "" : (modelo.descricao || "");
-    document.getElementById("campoResp").value = legado ? "" : (modelo.responsavel || "");
-    responsavelUsuario = legado ? "" : (modelo.responsavelUsuario || "");
+    const respModelo = legado ? { nome: "", usuario: "", conta: false, base: "" } : enriquecerPessoa(modelo.responsavel, modelo.responsavelUsuario);
+    document.getElementById("campoResp").value = respModelo.nome || "";
+    responsavelUsuario = respModelo.usuario || "";
+    responsavelConta = !!respModelo.conta;
+    responsavelBase = respModelo.base || "";
     sincronizarResponsavel(false);
     document.getElementById("campoEquipe").value = "";
-    equipeEdit = legado ? [] : (Array.isArray(modelo.equipe) ? modelo.equipe : []).map((e) => ({
-      nome: e.nome || "",
-      usuario: e.usuario || "",
-    }));
+    equipeEdit = legado ? [] : (Array.isArray(modelo.equipe) ? modelo.equipe : []).map((e) => enriquecerPessoa(e.nome, e.usuario));
     renderEquipe();
     document.getElementById("campoCadastro").value = hojeIso();
     document.getElementById("campoInicio").value = "";
@@ -748,15 +799,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     registrosEdit = [];
     renderRegistrosEditor();
     const lista = Array.isArray(modelo.acoes) ? modelo.acoes : (modelo.itens || []);
-    acoesEdit = lista.map((a) => ({
-      texto: a.texto || "",
-      nivel: Math.min(3, Math.max(1, Number(a.nivel) || 1)),
-      feito: false,
-      prioridadeAlta: !!a.prioridadeAlta,
-      atrasado: !!a.atrasado,
-      responsavel: a.responsavel || "",
-      responsavelUsuario: a.responsavelUsuario || "",
-    }));
+    acoesEdit = lista.map((a) => {
+      const pessoaAcao = enriquecerPessoa(a.responsavel, a.responsavelUsuario);
+      return {
+        texto: a.texto || "",
+        nivel: Math.min(3, Math.max(1, Number(a.nivel) || 1)),
+        feito: false,
+        prioridadeAlta: !!a.prioridadeAlta,
+        atrasado: !!a.atrasado,
+        responsavel: pessoaAcao.nome || a.responsavel || "",
+        responsavelUsuario: pessoaAcao.usuario || "",
+        conta: !!pessoaAcao.conta,
+        base: pessoaAcao.base || "",
+      };
+    });
     ajustarNiveis(acoesEdit);
     renderAcoesEditor();
   }
@@ -768,7 +824,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     acoesEdit.forEach((_, i) => lerCamposAcao(i));
     const nivel = depoisDe >= 0 && acoesEdit[depoisDe] ? acoesEdit[depoisDe].nivel : 1;
-    const item = { texto: "", nivel, feito: false, prioridadeAlta: false, atrasado: false, responsavel: "", responsavelUsuario: "" };
+    const item = { texto: "", nivel, feito: false, prioridadeAlta: false, atrasado: false, responsavel: "", responsavelUsuario: "", conta: false, base: "" };
     const idx = depoisDe >= 0 ? depoisDe + 1 : acoesEdit.length;
     acoesEdit.splice(idx, 0, item);
     ajustarNiveis(acoesEdit);
@@ -1676,6 +1732,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         atrasado: !!origem.atrasado,
         responsavel: origem.responsavel || "",
         responsavelUsuario: origem.responsavelUsuario || "",
+        conta: !!origem.conta,
+        base: origem.base || "",
       });
       ajustarNiveis(acoesEdit);
     } else if (remover) {

@@ -238,6 +238,167 @@ $$;
 revoke all on function public.membro_do_projeto(bigint) from public;
 grant execute on function public.membro_do_projeto(bigint) to authenticated;
 
+create table if not exists public.diretorios (
+  id bigint generated always as identity primary key,
+  nome text not null check (char_length(nome) <= 80),
+  ativo boolean not null default true,
+  criado_em timestamptz not null default now()
+);
+
+create unique index if not exists diretorios_nome_idx on public.diretorios (lower(nome));
+
+create table if not exists public.diretorio_pessoas (
+  id bigint generated always as identity primary key,
+  diretorio_id bigint not null references public.diretorios (id) on delete cascade,
+  usuario text not null check (char_length(usuario) <= 100),
+  nome text not null check (char_length(nome) <= 120),
+  ativo boolean not null default true,
+  unique (diretorio_id, usuario)
+);
+
+create index if not exists diretorio_pessoas_idx on public.diretorio_pessoas (diretorio_id, nome);
+
+create table if not exists public.perfil_diretorios (
+  perfil_id uuid not null references public.perfis (id) on delete cascade,
+  diretorio_id bigint not null references public.diretorios (id) on delete cascade,
+  primary key (perfil_id, diretorio_id)
+);
+
+alter table public.diretorios enable row level security;
+alter table public.diretorio_pessoas enable row level security;
+alter table public.perfil_diretorios enable row level security;
+revoke all on public.diretorios, public.diretorio_pessoas, public.perfil_diretorios from public, anon, authenticated;
+
+insert into public.diretorios (nome)
+select 'Cofelma'
+where not exists (select 1 from public.diretorios where lower(nome) = 'cofelma');
+
+create or replace function public.canonizar_login(p_login text, p_antigos text[])
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v text := nullif(left(trim(coalesce(p_login, '')), 100), '');
+  v_out text;
+begin
+  if v is null or auth.uid() is null then
+    return null;
+  end if;
+  select usuario into v_out from public.perfis where lower(usuario) = lower(v) limit 1;
+  if v_out is not null then
+    return v_out;
+  end if;
+  select dp.usuario into v_out
+  from public.diretorio_pessoas dp
+  join public.diretorios d on d.id = dp.diretorio_id and d.ativo
+  join public.perfil_diretorios pd on pd.diretorio_id = d.id and pd.perfil_id = auth.uid()
+  where dp.ativo and lower(dp.usuario) = lower(v)
+  limit 1;
+  if v_out is not null then
+    return v_out;
+  end if;
+  if p_antigos is not null and lower(v) = any (p_antigos) then
+    select dp.usuario into v_out
+    from public.diretorio_pessoas dp
+    join public.diretorios d on d.id = dp.diretorio_id and d.ativo
+    where dp.ativo and lower(dp.usuario) = lower(v)
+    limit 1;
+    return coalesce(v_out, v);
+  end if;
+  return null;
+end;
+$$;
+
+revoke all on function public.canonizar_login(text, text[]) from public, anon;
+grant execute on function public.canonizar_login(text, text[]) to authenticated;
+
+create or replace function public.minhas_pessoas_base()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'nome', x.nome,
+    'usuario', x.usuario,
+    'base', x.base
+  ) order by x.base, x.nome), '[]'::jsonb)
+  from (
+    select
+      min(dp.nome) as nome,
+      dp.usuario,
+      string_agg(distinct d.nome, ', ' order by d.nome) as base
+    from public.diretorio_pessoas dp
+    join public.diretorios d on d.id = dp.diretorio_id and d.ativo
+    join public.perfil_diretorios pd on pd.diretorio_id = d.id and pd.perfil_id = auth.uid()
+    where dp.ativo and auth.uid() is not null
+    group by dp.usuario
+  ) x;
+$$;
+
+revoke all on function public.minhas_pessoas_base() from public, anon;
+grant execute on function public.minhas_pessoas_base() to authenticated;
+
+create or replace function public.criar_diretorio(p_nome text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_nome text := left(trim(coalesce(p_nome, '')), 80);
+  v_id bigint;
+begin
+  if auth.uid() is null or not exists (select 1 from public.gestores where id = auth.uid()) then
+    raise exception 'Sem permissão.';
+  end if;
+  if v_nome = '' then
+    raise exception 'Informe o nome da base.';
+  end if;
+  select id into v_id from public.diretorios where lower(nome) = lower(v_nome) limit 1;
+  if v_id is null then
+    insert into public.diretorios (nome) values (v_nome) returning id into v_id;
+  else
+    update public.diretorios set ativo = true, nome = v_nome where id = v_id;
+  end if;
+  return jsonb_build_object('id', v_id, 'nome', v_nome);
+end;
+$$;
+
+revoke all on function public.criar_diretorio(text) from public, anon;
+grant execute on function public.criar_diretorio(text) to authenticated;
+
+create or replace function public.definir_bases_conta(p_usuario text, p_ids bigint[])
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_perfil uuid;
+begin
+  if auth.uid() is null or not exists (select 1 from public.gestores where id = auth.uid()) then
+    raise exception 'Sem permissão.';
+  end if;
+  select id into v_perfil from public.perfis where lower(usuario) = lower(trim(coalesce(p_usuario, ''))) limit 1;
+  if v_perfil is null then
+    raise exception 'Esta conta ainda não tem usuário.';
+  end if;
+  delete from public.perfil_diretorios where perfil_id = v_perfil;
+  insert into public.perfil_diretorios (perfil_id, diretorio_id)
+  select v_perfil, d.id
+  from public.diretorios d
+  where d.ativo and d.id = any (coalesce(p_ids, array[]::bigint[]));
+end;
+$$;
+
+revoke all on function public.definir_bases_conta(text, bigint[]) from public, anon;
+grant execute on function public.definir_bases_conta(text, bigint[]) to authenticated;
+
 create or replace function public.salvar_projeto(payload jsonb)
 returns bigint
 language plpgsql
@@ -254,6 +415,7 @@ declare
   v_resp text;
   v_resp_usuario text;
   v_resp_antigo text := '';
+  v_logins_antigos text[] := array[]::text[];
   v_status text;
   v_pri boolean;
   v_cadastro date;
@@ -332,16 +494,6 @@ begin
   v_desc := nullif(left(trim(coalesce(payload->>'descricao', '')), 1000), '');
   v_resp := nullif(left(trim(coalesce(payload->>'responsavel', '')), 100), '');
   v_resp_usuario := nullif(left(trim(coalesce(payload->>'responsavelUsuario', '')), 100), '');
-  if v_resp_usuario is not null then
-    select usuario, nome into v_pessoa_login, v_pessoa_nome
-    from public.perfis where lower(usuario) = lower(v_resp_usuario) limit 1;
-    if v_pessoa_login is null then
-      v_resp_usuario := null;
-    else
-      v_resp_usuario := v_pessoa_login;
-      if v_resp is null then v_resp := left(v_pessoa_nome, 100); end if;
-    end if;
-  end if;
   v_pri := coalesce((payload->>'prioridadeAlta')::boolean, false);
 
   if coalesce(payload->>'id', '') ~ '^[0-9]+$' then
@@ -363,6 +515,27 @@ begin
     primary key (usuario, texto)
   ) on commit drop;
   delete from pg_acao_resp_tmp;
+
+  if v_id is not null then
+    select coalesce(array_agg(distinct lower(s.x)), array[]::text[])
+    into v_logins_antigos
+    from (
+      select pr.responsavel_usuario as x from public.projetos pr where pr.id = v_id
+      union all
+      select e.usuario from public.projeto_equipe e where e.projeto_id = v_id
+      union all
+      select a.responsavel_usuario from public.projeto_acoes a where a.projeto_id = v_id
+    ) s
+    where coalesce(s.x, '') <> '';
+  end if;
+  v_resp_usuario := public.canonizar_login(v_resp_usuario, v_logins_antigos);
+  if v_resp_usuario is not null and v_resp is null then
+    select coalesce(
+      (select nome from public.perfis where lower(usuario) = lower(v_resp_usuario) limit 1),
+      (select nome from public.diretorio_pessoas where ativo and lower(usuario) = lower(v_resp_usuario) limit 1)
+    ) into v_pessoa_nome;
+    if v_pessoa_nome is not null then v_resp := left(v_pessoa_nome, 100); end if;
+  end if;
 
   if v_id is null then
     select coalesce(max(ordem), -1) + 1 into v_ordem from public.projetos where status = v_status;
@@ -412,18 +585,13 @@ begin
     for item in select value from jsonb_array_elements(payload->'acoes') loop
       if length(trim(coalesce(item->>'texto', ''))) = 0 then continue; end if;
       v_acao_resp := nullif(left(trim(coalesce(item->>'responsavel', '')), 100), '');
-      v_acao_login := nullif(left(trim(coalesce(item->>'responsavelUsuario', '')), 100), '');
-      v_pessoa_login := null;
-      v_pessoa_nome := null;
-      if v_acao_login is not null then
-        select usuario, nome into v_pessoa_login, v_pessoa_nome
-        from public.perfis where lower(usuario) = lower(v_acao_login) limit 1;
-        if v_pessoa_login is null then
-          v_acao_login := null;
-        else
-          v_acao_login := v_pessoa_login;
-          if v_acao_resp is null then v_acao_resp := left(v_pessoa_nome, 100); end if;
-        end if;
+      v_acao_login := public.canonizar_login(item->>'responsavelUsuario', v_logins_antigos);
+      if v_acao_login is not null and v_acao_resp is null then
+        select coalesce(
+          (select nome from public.perfis where lower(usuario) = lower(v_acao_login) limit 1),
+          (select nome from public.diretorio_pessoas where ativo and lower(usuario) = lower(v_acao_login) limit 1)
+        ) into v_pessoa_nome;
+        if v_pessoa_nome is not null then v_acao_resp := left(v_pessoa_nome, 100); end if;
       end if;
       insert into public.projeto_acoes (
         projeto_id, texto, nivel, feito, prioridade_alta, atrasado, ordem, responsavel, responsavel_usuario
@@ -447,21 +615,16 @@ begin
   if jsonb_typeof(payload->'equipe') = 'array' then
     for item in select value from jsonb_array_elements(payload->'equipe') loop
       v_eq_nome := left(trim(coalesce(item->>'nome', '')), 120);
-      v_login := nullif(left(trim(coalesce(item->>'usuario', '')), 100), '');
+      v_login := public.canonizar_login(item->>'usuario', v_logins_antigos);
       if v_eq_nome = '' and v_login is null then continue; end if;
-      v_pessoa_login := null;
-      v_pessoa_nome := null;
-      if v_login is not null then
-        select usuario, nome into v_pessoa_login, v_pessoa_nome
-        from public.perfis where lower(usuario) = lower(v_login) limit 1;
+      if v_login is not null and v_eq_nome = '' then
+        select coalesce(
+          (select nome from public.perfis where lower(usuario) = lower(v_login) limit 1),
+          (select nome from public.diretorio_pessoas where ativo and lower(usuario) = lower(v_login) limit 1)
+        ) into v_pessoa_nome;
+        if v_pessoa_nome is not null then v_eq_nome := left(v_pessoa_nome, 120); end if;
       end if;
-      if v_pessoa_login is null then
-        v_login := null;
-        if v_eq_nome = '' then continue; end if;
-      else
-        v_login := v_pessoa_login;
-        if v_eq_nome = '' then v_eq_nome := left(v_pessoa_nome, 120); end if;
-      end if;
+      if v_eq_nome = '' then continue; end if;
       if v_login is not null and exists (
         select 1 from public.projeto_equipe where projeto_id = v_id and lower(usuario) = lower(v_login)
       ) then
@@ -612,9 +775,13 @@ begin
   on conflict (usuario) do nothing;
 
   insert into public.avisos (destinatario, projeto_id, mensagem, detalhe)
-  select usuario, v_id, mensagem, v_detalhe
-  from pg_aviso_tmp
-  where mensagem <> '' and lower(usuario) <> lower(v_eu);
+  select t.usuario, v_id, t.mensagem, v_detalhe
+  from pg_aviso_tmp t
+  where t.mensagem <> ''
+    and lower(t.usuario) <> lower(v_eu)
+    and exists (
+      select 1 from public.perfis p where lower(p.usuario) = lower(t.usuario)
+    );
 
   return v_id;
 end;
@@ -840,6 +1007,15 @@ begin
     'projetos', (select count(*) from public.projetos),
     'acessos7', (select count(*) from auth.users where last_sign_in_at >= now() - interval '7 days'),
     'convitesPendentes', (select count(*) from public.projeto_convites where aceito_em is null),
+    'diretorios', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', d.id,
+        'nome', d.nome,
+        'pessoas', (select count(*) from public.diretorio_pessoas dp where dp.diretorio_id = d.id and dp.ativo)
+      ) order by d.nome)
+      from public.diretorios d
+      where d.ativo
+    ), '[]'::jsonb),
     'pessoas', coalesce((
       select jsonb_agg(to_jsonb(x) order by x.ultimo_acesso desc nulls last, x.cadastro desc)
       from (
@@ -847,6 +1023,11 @@ begin
           coalesce(p.nome, split_part(u.email, '@', 1)) as nome,
           u.email,
           coalesce(p.usuario, '') as usuario,
+          coalesce((
+            select jsonb_agg(pd.diretorio_id order by pd.diretorio_id)
+            from public.perfil_diretorios pd
+            where pd.perfil_id = p.id
+          ), '[]'::jsonb) as bases,
           u.created_at as cadastro,
           u.last_sign_in_at as ultimo_acesso,
           (select count(*) from public.projetos pr where pr.criado_por_id = u.id) as criou,

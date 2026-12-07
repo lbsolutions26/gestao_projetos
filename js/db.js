@@ -263,7 +263,28 @@
   async function listarUsuarios() {
     const res = await sb.from("perfis").select("usuario, nome").order("nome");
     exigir(res);
-    return res.data || [];
+    const locais = (res.data || []).map((u) => ({
+      nome: u.nome || u.usuario,
+      usuario: u.usuario,
+      conta: true,
+      base: "",
+    }));
+    const bases = await sb.rpc("minhas_pessoas_base");
+    const extras = !bases.error && Array.isArray(bases.data) ? bases.data : [];
+    const vistos = new Set(locais.map((u) => String(u.usuario || "").toLowerCase()));
+    for (const p of extras) {
+      const login = String(p.usuario || "").trim();
+      if (!login || vistos.has(login.toLowerCase())) continue;
+      vistos.add(login.toLowerCase());
+      locais.push({
+        nome: p.nome || login,
+        usuario: login,
+        conta: false,
+        base: p.base || "",
+      });
+    }
+    locais.sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt"));
+    return locais;
   }
 
   async function comentariosDe(projetoId) {
@@ -686,6 +707,18 @@
     return res.data || {};
   }
 
+  async function criarDiretorio(nome) {
+    const res = await sb.rpc("criar_diretorio", { p_nome: String(nome || "").trim() });
+    exigir(res);
+    return res.data || {};
+  }
+
+  async function definirBases(usuario, ids) {
+    const lista = (Array.isArray(ids) ? ids : []).map((id) => Number(id)).filter((id) => id > 0);
+    const res = await sb.rpc("definir_bases_conta", { p_usuario: usuario, p_ids: lista });
+    exigir(res);
+  }
+
   async function aceitarPendentes() {
     const res = await sb.rpc("aceitar_convites_pendentes");
     if (res.error) return [];
@@ -731,5 +764,7 @@
     aceitarPendentes,
     souGestor,
     painelAssinaturas,
+    criarDiretorio,
+    definirBases,
   };
 })(window);
