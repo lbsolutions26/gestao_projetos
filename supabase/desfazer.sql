@@ -32,6 +32,9 @@ drop table if exists public.projeto_acoes cascade;
 drop table if exists public.projetos cascade;
 drop table if exists public.perfis cascade;
 
+drop function if exists public.avisar_bases_projeto(bigint, text, text);
+drop function if exists public.enviar_aviso_base(text, text, text, bigint);
+drop table if exists public.integracao_base;
 drop function if exists public.definir_bases_conta(text, bigint[]);
 drop function if exists public.criar_diretorio(text);
 drop function if exists public.minhas_pessoas_base();

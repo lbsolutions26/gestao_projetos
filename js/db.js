@@ -334,6 +334,11 @@
         detalhe: String(detalhe || "").slice(0, 500),
       })));
       if (!aviso.error) avisarTela();
+      await sb.rpc("avisar_bases_projeto", {
+        p_id: Number(projetoId),
+        p_mensagem: String(mensagem || "").slice(0, 500),
+        p_detalhe: String(detalhe || "").slice(0, 500),
+      });
     } catch (_) { /* o aviso não desfaz a ação */ }
   }
 

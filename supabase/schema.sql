@@ -399,6 +399,110 @@ $$;
 revoke all on function public.definir_bases_conta(text, bigint[]) from public, anon;
 grant execute on function public.definir_bases_conta(text, bigint[]) to authenticated;
 
+create extension if not exists pg_net;
+
+create table if not exists public.integracao_base (
+  diretorio_id bigint primary key references public.diretorios (id) on delete cascade,
+  supabase_url text not null,
+  chave text not null,
+  link_base text not null,
+  ativo boolean not null default true
+);
+
+alter table public.integracao_base enable row level security;
+revoke all on public.integracao_base from public, anon, authenticated;
+
+create or replace function public.enviar_aviso_base(
+  p_usuario text,
+  p_titulo text,
+  p_preview text,
+  p_projeto bigint
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  r record;
+begin
+  if coalesce(trim(p_usuario), '') = '' or coalesce(trim(p_titulo), '') = '' then
+    return;
+  end if;
+  for r in
+    select dp.usuario, i.supabase_url, i.chave, i.link_base
+    from public.diretorio_pessoas dp
+    join public.diretorios d on d.id = dp.diretorio_id and d.ativo
+    join public.integracao_base i on i.diretorio_id = d.id and i.ativo
+    where dp.ativo and lower(dp.usuario) = lower(trim(p_usuario))
+  loop
+    begin
+      perform net.http_post(
+        url := rtrim(r.supabase_url, '/') || '/rest/v1/comunicacao_notificacoes',
+        body := jsonb_build_object(
+          'usuario', r.usuario,
+          'tipo', 'mencao',
+          'titulo', left(trim(p_titulo), 180),
+          'preview', left(trim(coalesce(p_preview, '')), 280),
+          'link', rtrim(r.link_base, '/') || '/?projeto=' || coalesce(p_projeto::text, '')
+        ),
+        params := '{}'::jsonb,
+        headers := jsonb_build_object(
+          'Content-Type', 'application/json',
+          'apikey', r.chave,
+          'Authorization', 'Bearer ' || r.chave,
+          'Prefer', 'return=minimal'
+        ),
+        timeout_milliseconds := 5000
+      );
+    exception when others then
+      null;
+    end;
+  end loop;
+end;
+$$;
+
+revoke all on function public.enviar_aviso_base(text, text, text, bigint) from public, anon, authenticated;
+
+create or replace function public.avisar_bases_projeto(p_id bigint, p_mensagem text, p_detalhe text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_eu text;
+  v_msg text := left(trim(coalesce(p_mensagem, '')), 500);
+  v_det text := left(trim(coalesce(p_detalhe, '')), 500);
+  r record;
+begin
+  if auth.uid() is null or p_id is null or not public.membro_do_projeto(p_id) then
+    return;
+  end if;
+  if v_msg = '' then
+    return;
+  end if;
+  select usuario into v_eu from public.perfis where id = auth.uid();
+  for r in
+    select distinct x.usuario
+    from (
+      select pr.responsavel_usuario as usuario from public.projetos pr where pr.id = p_id
+      union all
+      select e.usuario from public.projeto_equipe e where e.projeto_id = p_id
+      union all
+      select a.responsavel_usuario from public.projeto_acoes a where a.projeto_id = p_id
+    ) x
+    where coalesce(x.usuario, '') <> ''
+      and lower(x.usuario) is distinct from lower(coalesce(v_eu, ''))
+  loop
+    perform public.enviar_aviso_base(r.usuario, v_msg, v_det, p_id);
+  end loop;
+end;
+$$;
+
+revoke all on function public.avisar_bases_projeto(bigint, text, text) from public, anon;
+grant execute on function public.avisar_bases_projeto(bigint, text, text) to authenticated;
+
 create or replace function public.salvar_projeto(payload jsonb)
 returns bigint
 language plpgsql
@@ -416,6 +520,7 @@ declare
   v_resp_usuario text;
   v_resp_antigo text := '';
   v_logins_antigos text[] := array[]::text[];
+  r_aviso record;
   v_status text;
   v_pri boolean;
   v_cadastro date;
@@ -782,6 +887,15 @@ begin
     and exists (
       select 1 from public.perfis p where lower(p.usuario) = lower(t.usuario)
     );
+
+  for r_aviso in
+    select t.usuario, t.mensagem
+    from pg_aviso_tmp t
+    where t.mensagem <> ''
+      and lower(t.usuario) <> lower(v_eu)
+  loop
+    perform public.enviar_aviso_base(r_aviso.usuario, r_aviso.mensagem, v_detalhe, v_id);
+  end loop;
 
   return v_id;
 end;
