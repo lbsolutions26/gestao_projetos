@@ -1765,6 +1765,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   document.getElementById("btnCancelar").addEventListener("click", fecharModal);
   document.getElementById("btnFecharProjeto").addEventListener("click", fecharModal);
+  document.getElementById("campoNome").addEventListener("input", () => {
+    if (!modal.classList.contains("dentro")) return;
+    const nome = document.getElementById("campoNome").value.trim() || "Projeto";
+    document.getElementById("modalTitulo").textContent = nome;
+    document.title = nome + " · Gestão de projetos";
+  });
   modal.addEventListener("click", (e) => {
     if (e.target === modal) fecharModal();
   });
