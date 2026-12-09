@@ -58,3 +58,5 @@ drop function if exists public.membro_do_projeto(bigint);
 drop function if exists public.salvar_projeto(jsonb);
 drop function if exists public.limite_comentarios();
 drop function if exists public.criar_perfil();
+drop function if exists public.usuario_disponivel(text);
+drop function if exists public.resolver_login_cadastro(text);

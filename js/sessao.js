@@ -18,6 +18,10 @@
     `;
   }
 
+  function limparUsuario(valor) {
+    return String(valor || "").trim().replace(/^@+/, "").slice(0, 80);
+  }
+
   async function mostrarConvite(token) {
     const info = await window.GestaoDB.verConvite(token);
     if (!info || !info.email) return;
@@ -52,17 +56,40 @@
         const email = document.getElementById("loginEmail").value.trim();
         const senha = document.getElementById("loginSenha").value;
         const nome = document.getElementById("loginNome").value.trim();
+        const informado = limparUsuario(document.getElementById("loginUsuario").value);
         if (!email || senha.length < 6) {
           mostrar("loginErro", "Informe o e-mail e uma senha com pelo menos 6 caracteres.");
+          return;
+        }
+        if (!informado) {
+          mostrar("loginErro", "Informe o usuário. Na Cofelma ele é o mesmo do chat, como ggoncalves.");
+          return;
+        }
+        const preparado = await sb.rpc("resolver_login_cadastro", { p_login: informado });
+        if (preparado.error || !preparado.data) {
+          mostrar("loginErro", "Informe um usuário com letras ou números, como ggoncalves.");
+          return;
+        }
+        const usuario = String(preparado.data);
+        const livre = await sb.rpc("usuario_disponivel", { p_usuario: informado });
+        if (livre.error) {
+          mostrar("loginErro", livre.error.message);
+          return;
+        }
+        if (!livre.data) {
+          mostrar("loginErro", "Este usuário já está em outra conta.");
           return;
         }
         const res = await sb.auth.signUp({
           email,
           password: senha,
-          options: { data: { nome: nome || email.split("@")[0] } },
+          options: { data: { nome: nome || usuario, usuario } },
         });
         if (res.error) {
-          mostrar("loginErro", res.error.message);
+          const msg = String(res.error.message || "");
+          mostrar("loginErro", /já está em outra conta/i.test(msg)
+            ? "Este usuário já está em outra conta."
+            : msg);
           return;
         }
         if (!res.data.session) {
@@ -335,10 +362,20 @@
       auth: { persistSession: true, autoRefreshToken: true },
     });
     window.GestaoDB.usar(sb);
-    const conviteToken = new URLSearchParams(location.search).get("convite");
+    const params = new URLSearchParams(location.search);
+    const conviteToken = params.get("convite");
+    const usuarioUrl = limparUsuario(params.get("usuario"));
+    const campoUsuario = document.getElementById("loginUsuario");
+    if (campoUsuario && usuarioUrl) campoUsuario.value = usuarioUrl;
     let sessao = await sb.auth.getSession();
     if (!sessao.data.session) {
       if (conviteToken) await mostrarConvite(conviteToken);
+      else if (usuarioUrl) {
+        const intro = document.querySelector("#formLogin p");
+        if (intro) {
+          intro.textContent = `Crie a conta com o usuário ${usuarioUrl} para ver os projetos. Se a conta já existe, entre com o e-mail.`;
+        }
+      }
       const entrou = await esperarLogin();
       if (!entrou) return false;
     }

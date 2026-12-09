@@ -205,6 +205,46 @@ create table if not exists public.avisos (
 
 create index if not exists avisos_dest_idx on public.avisos (destinatario, lido, criado_em desc);
 
+create or replace function public.resolver_login_cadastro(p_login text)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_bruto text := nullif(trim(coalesce(p_login, '')), '');
+begin
+  if v_bruto is null then
+    return null;
+  end if;
+  return nullif(left(regexp_replace(lower(ltrim(v_bruto, '@')), '[^a-z0-9._-]', '', 'g'), 80), '');
+end;
+$$;
+
+revoke all on function public.resolver_login_cadastro(text) from public, anon, authenticated;
+grant execute on function public.resolver_login_cadastro(text) to anon, authenticated;
+
+create or replace function public.usuario_disponivel(p_login text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from (select public.resolver_login_cadastro(p_login) as login) r
+    where r.login is not null
+      and not exists (
+        select 1 from public.perfis p where lower(p.usuario) = r.login
+      )
+  );
+$$;
+
+revoke all on function public.usuario_disponivel(text) from public, anon, authenticated;
+grant execute on function public.usuario_disponivel(text) to anon, authenticated;
+
 create or replace function public.criar_perfil()
 returns trigger
 language plpgsql
@@ -213,28 +253,44 @@ set search_path = public
 as $$
 declare
   v_nome text;
+  v_dir text;
   v_base text;
   v_usuario text;
+  v_informado text;
   n integer := 0;
 begin
+  v_informado := nullif(trim(coalesce(new.raw_user_meta_data->>'usuario', '')), '');
+  if v_informado is not null then
+    v_usuario := public.resolver_login_cadastro(v_informado);
+    if v_usuario is null then
+      raise exception 'Informe um usuário com letras ou números.';
+    end if;
+    if exists (select 1 from public.perfis where lower(usuario) = v_usuario) then
+      raise exception 'Este usuário já está em outra conta.';
+    end if;
+  else
+    v_base := coalesce(
+      public.resolver_login_cadastro(split_part(coalesce(new.email, 'usuario'), '@', 1)),
+      'usuario'
+    );
+    v_usuario := v_base;
+    while exists (select 1 from public.perfis where lower(usuario) = v_usuario) loop
+      n := n + 1;
+      v_usuario := left(v_base, 70) || n::text;
+    end loop;
+  end if;
   v_nome := nullif(trim(coalesce(new.raw_user_meta_data->>'nome', '')), '');
+  select min(dp.nome) into v_dir
+  from public.diretorio_pessoas dp
+  where dp.ativo and lower(dp.usuario) = v_usuario;
+  if v_dir is not null and (v_nome is null or lower(trim(v_nome)) = v_usuario) then
+    v_nome := v_dir;
+  end if;
   if v_nome is null then
-    v_nome := split_part(coalesce(new.email, 'usuario'), '@', 1);
+    v_nome := split_part(coalesce(new.email, v_usuario), '@', 1);
   end if;
-  v_base := lower(regexp_replace(
-    coalesce(nullif(trim(new.raw_user_meta_data->>'usuario'), ''), split_part(coalesce(new.email, 'usuario'), '@', 1)),
-    '[^a-z0-9._-]', '', 'g'
-  ));
-  if v_base is null or v_base = '' then
-    v_base := 'usuario';
-  end if;
-  v_usuario := left(v_base, 80);
-  while exists (select 1 from public.perfis where usuario = v_usuario) loop
-    n := n + 1;
-    v_usuario := left(v_base, 70) || n::text;
-  end loop;
   insert into public.perfis (id, nome, usuario)
-  values (new.id, left(v_nome, 100), left(v_usuario, 100))
+  values (new.id, left(v_nome, 100), left(v_usuario, 80))
   on conflict (id) do nothing;
   return new;
 end;
@@ -475,10 +531,15 @@ set search_path = public
 as $$
 declare
   r record;
+  v_preview text;
+  v_sem_conta boolean;
 begin
   if coalesce(trim(p_usuario), '') = '' or coalesce(trim(p_titulo), '') = '' then
     return;
   end if;
+  v_sem_conta := not exists (
+    select 1 from public.perfis p where lower(p.usuario) = lower(trim(p_usuario))
+  );
   for r in
     select dp.usuario, i.supabase_url, i.chave, i.link_base
     from public.diretorio_pessoas dp
@@ -486,6 +547,10 @@ begin
     join public.integracao_base i on i.diretorio_id = d.id and i.ativo
     where dp.ativo and lower(dp.usuario) = lower(trim(p_usuario))
   loop
+    v_preview := left(trim(coalesce(p_preview, '')), 280);
+    if v_sem_conta then
+      v_preview := left('Crie a conta no site com o usuário ' || r.usuario || '. ' || v_preview, 280);
+    end if;
     begin
       perform net.http_post(
         url := rtrim(r.supabase_url, '/') || '/rest/v1/comunicacao_notificacoes',
@@ -493,8 +558,8 @@ begin
           'usuario', r.usuario,
           'tipo', 'mencao',
           'titulo', left(trim(p_titulo), 180),
-          'preview', left(trim(coalesce(p_preview, '')), 280),
-          'link', rtrim(r.link_base, '/') || '/?projeto=' || coalesce(p_projeto::text, '')
+          'preview', v_preview,
+          'link', rtrim(r.link_base, '/') || '/?projeto=' || coalesce(p_projeto::text, '') || '&usuario=' || r.usuario
         ),
         params := '{}'::jsonb,
         headers := jsonb_build_object(
