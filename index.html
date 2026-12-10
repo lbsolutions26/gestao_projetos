@@ -318,8 +318,9 @@
     .assin-bases-pessoa { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 8px; }
     .assin-bases-pessoa label { display: flex; align-items: center; gap: 6px; font-weight: 700; }
     .tag { display: inline-block; margin: 0 6px 6px 0; padding: 2px 8px; border-radius: 999px; color: #fff; font-size: 12px; }
-    .tag-opcao { border: 1px solid #cfd8dc; background: #fff; color: #263238; border-radius: 999px; padding: 4px 10px; margin: 0 6px 6px 0; cursor: pointer; }
-    .tag-opcao.on { color: #fff; border-color: transparent; }
+    .tag-opcao { border: 1px solid transparent; background: #5c6bc0; color: #fff; border-radius: 999px; padding: 4px 10px; margin: 0 6px 6px 0; cursor: pointer; }
+    .tag-opcao:not(.on) { opacity: 0.45; }
+    .tag-opcao.on { box-shadow: 0 0 0 2px #1a2744; }
     .tag-opcao .x { margin-left: 6px; border: 0; background: transparent; color: inherit; cursor: pointer; }
     .convite-item { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
     .convite-item .estado { color: #546e7a; font-size: 0.85rem; }
@@ -996,7 +997,7 @@
   <script src="js/cronologia.js?v=20261126etapas"></script>
   <script src="js/db.js?v=20261210acao"></script>
   <script src="js/sessao.js?v=20261209usuario"></script>
-  <script src="js/kanban.js?v=20261210semstatus"></script>
+  <script src="js/kanban.js?v=20261210tagcor"></script>
   <script src="js/clientes.js?v=20261207clientes"></script>
 </body>
 </html>

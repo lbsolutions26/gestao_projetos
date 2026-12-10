@@ -374,7 +374,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     box.innerHTML = minhasTags.map((t) => {
       const on = marcadas.has(Number(t.id));
-      return `<button type="button" class="tag-opcao${on ? " on" : ""}" data-tag="${t.id}" style="${on ? `background:${escapeHtml(t.cor)}` : ""}">${escapeHtml(t.nome)}<span class="x" data-tag-apagar="${t.id}" title="Apagar tag" aria-label="Apagar tag ${escapeHtml(t.nome)}">&times;</span></button>`;
+      const cor = t.cor || "#5c6bc0";
+      return `<button type="button" class="tag-opcao${on ? " on" : ""}" data-tag="${t.id}" style="background:${escapeHtml(cor)}">${escapeHtml(t.nome)}<span class="x" data-tag-apagar="${t.id}" title="Apagar tag" aria-label="Apagar tag ${escapeHtml(t.nome)}">&times;</span></button>`;
     }).join("");
   }
 
