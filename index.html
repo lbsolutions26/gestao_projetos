@@ -354,7 +354,31 @@
       flex: 0 0 auto;
     }
     .modal-topo-textos { flex: 1; min-width: 0; }
-    .modal-topo h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .modal-nome { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .modal .modal-topo h2 {
+      flex: 0 1 auto; min-width: 0; max-width: 100%; margin: 0;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+    }
+    .modal-nome h2[hidden],
+    .modal-nome input[hidden],
+    .modal-nome .btn-lapis[hidden] { display: none !important; }
+    .modal .modal-nome input {
+      flex: 1 1 auto; width: 1%; min-width: 0; margin: 0;
+      border: none; border-bottom: 2px solid currentColor; border-radius: 0;
+      background: transparent; color: inherit; font: inherit; font-size: 1.35rem; font-weight: 700;
+      padding: 2px 0;
+    }
+    .modal .modal-nome input:focus { outline: none; }
+    .btn-lapis {
+      flex: 0 0 auto; border: none; background: transparent; color: inherit;
+      width: 34px; height: 34px; border-radius: 8px; cursor: pointer; padding: 0;
+    }
+    .btn-lapis:hover { background: rgba(0, 0, 0, 0.06); }
+    .modal.dentro .btn-lapis:hover { background: rgba(255, 255, 255, 0.14); }
+    .modal.dentro .modal-nome input {
+      color: #fff; border-bottom-color: rgba(255, 255, 255, 0.75); font-size: 1.5rem;
+    }
+    .modal.dentro .modal-nome input::placeholder { color: rgba(255, 255, 255, 0.55); }
     .modal-onde {
       margin: 0 0 2px; color: #1565c0; font-size: 0.78rem; font-weight: 800;
       letter-spacing: 0.03em; text-transform: uppercase;
@@ -815,7 +839,13 @@
       <div class="modal-topo">
         <div class="modal-topo-textos">
           <p class="modal-onde" id="modalOnde" hidden>Dentro deste projeto</p>
-          <h2 id="modalTitulo">Novo projeto</h2>
+          <div class="modal-nome">
+            <h2 id="modalTitulo">Novo projeto</h2>
+            <input id="campoNome" maxlength="160" placeholder="Nome do projeto" autocomplete="off" hidden />
+            <button type="button" class="btn-lapis" id="btnEditarNome" aria-label="Editar nome" title="Editar nome">
+              <i class="fa-solid fa-pencil"></i>
+            </button>
+          </div>
           <p class="modal-cliente-nome" id="modalClienteNome" hidden></p>
         </div>
         <button type="button" class="com-fechar" id="btnFecharProjeto" aria-label="Fechar projeto">&times;</button>
@@ -844,8 +874,6 @@
       <div class="modal-panel active" id="panelProjeto">
       <div class="proj-grade">
       <div class="proj-main">
-      <label for="campoNome">Nome</label>
-      <input id="campoNome" maxlength="160" />
       <label for="campoDesc">Descrição</label>
       <textarea id="campoDesc" rows="4" maxlength="1000" placeholder="O que é este projeto"></textarea>
       <div class="acoes-editor">
@@ -997,7 +1025,7 @@
   <script src="js/cronologia.js?v=20261126etapas"></script>
   <script src="js/db.js?v=20261210acao"></script>
   <script src="js/sessao.js?v=20261209usuario"></script>
-  <script src="js/kanban.js?v=20261210tagcor"></script>
+  <script src="js/kanban.js?v=20261210nome"></script>
   <script src="js/clientes.js?v=20261207clientes"></script>
 </body>
 </html>

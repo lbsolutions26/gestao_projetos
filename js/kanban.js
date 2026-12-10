@@ -801,7 +801,47 @@ document.addEventListener("DOMContentLoaded", async () => {
     const campoComentario = document.getElementById("campoComentario");
     if (campoComentario) campoComentario.value = "";
     modal.hidden = false;
-    document.getElementById("campoNome").focus();
+    if (projeto) fecharEdicaoNome(true);
+    else abrirEdicaoNome();
+  }
+
+  function sincronizarTituloNome() {
+    const campo = document.getElementById("campoNome");
+    const titulo = document.getElementById("modalTitulo");
+    const nome = campo.value.trim();
+    if (modal.classList.contains("dentro")) {
+      titulo.textContent = nome || "Projeto";
+      document.title = (nome || "Projeto") + " · Gestão de projetos";
+      return;
+    }
+    titulo.textContent = nome || "Novo projeto";
+  }
+
+  function abrirEdicaoNome() {
+    const campo = document.getElementById("campoNome");
+    const titulo = document.getElementById("modalTitulo");
+    const lapis = document.getElementById("btnEditarNome");
+    titulo.hidden = true;
+    campo.hidden = false;
+    if (lapis) lapis.hidden = true;
+    campo.focus();
+    campo.select();
+  }
+
+  function fecharEdicaoNome(forcarTitulo) {
+    const campo = document.getElementById("campoNome");
+    const titulo = document.getElementById("modalTitulo");
+    const lapis = document.getElementById("btnEditarNome");
+    sincronizarTituloNome();
+    if (!modal.classList.contains("dentro") && !campo.value.trim() && !forcarTitulo) {
+      titulo.hidden = true;
+      campo.hidden = false;
+      if (lapis) lapis.hidden = true;
+      return;
+    }
+    campo.hidden = true;
+    titulo.hidden = false;
+    if (lapis) lapis.hidden = false;
   }
 
   function abaModal(nome) {
@@ -926,6 +966,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   function preencherDoModelo(modelo) {
     const legado = !!modelo.legado;
     document.getElementById("campoNome").value = modelo.nome || "";
+    sincronizarTituloNome();
     document.getElementById("campoDesc").value = legado ? "" : (modelo.descricao || "");
     const respModelo = legado ? { nome: "", usuario: "", conta: false, base: "" } : enriquecerPessoa(modelo.responsavel, modelo.responsavelUsuario);
     document.getElementById("campoResp").value = respModelo.nome || "";
@@ -1954,12 +1995,15 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
   document.getElementById("btnCancelar").addEventListener("click", fecharModal);
   document.getElementById("btnFecharProjeto").addEventListener("click", fecharModal);
-  document.getElementById("campoNome").addEventListener("input", () => {
-    if (!modal.classList.contains("dentro")) return;
-    const nome = document.getElementById("campoNome").value.trim() || "Projeto";
-    document.getElementById("modalTitulo").textContent = nome;
-    document.title = nome + " · Gestão de projetos";
+  document.getElementById("campoNome").addEventListener("input", sincronizarTituloNome);
+  document.getElementById("campoNome").addEventListener("blur", () => fecharEdicaoNome(false));
+  document.getElementById("campoNome").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    fecharEdicaoNome(false);
   });
+  document.getElementById("btnEditarNome").addEventListener("click", abrirEdicaoNome);
+  document.getElementById("modalTitulo").addEventListener("click", abrirEdicaoNome);
   modal.addEventListener("click", (e) => {
     if (e.target === modal) fecharModal();
   });
@@ -2012,7 +2056,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!nome) {
       abaModal("projeto");
       alert("Informe o nome do projeto.");
-      document.getElementById("campoNome").focus();
+      abrirEdicaoNome();
       return;
     }
     const inicio = document.getElementById("campoInicio").value;
