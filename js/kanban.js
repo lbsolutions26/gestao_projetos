@@ -641,7 +641,6 @@ document.addEventListener("DOMContentLoaded", async () => {
             ${(p.comentarios || []).length ? `<span><i class="fa-solid fa-comment"></i> ${textoComentarios((p.comentarios || []).length)}</span>` : ""}
             ${htmlDatas(p)}
           </div>
-          <select class="status-sel" data-id="${p.id}" aria-label="Status de ${escapeHtml(p.nome)}">${opcoesStatus(p.status)}</select>
         </div>
       </article>`;
   }
