@@ -229,7 +229,9 @@
       display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto;
       grid-template-areas: "txt txt txt txt" "sit num resp marcas";
       align-items: center; gap: 2px 6px; min-width: 0;
+      padding: 6px 0 7px;
     }
+    .kb-card .acoes li + li { border-top: 1px solid #e3e8ee; }
     .kb-card .acoes .nv-txt {
       grid-area: txt; display: block; min-width: 0;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal;
