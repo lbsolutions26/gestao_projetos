@@ -55,6 +55,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   let dragId = null;
   let dragKind = "projeto";
   let salvandoArraste = false;
+  let arrasteAtivo = false;
+  let ignorarCliqueCartao = false;
   const thumbs = new Map();
   let geracaoEnt = 0;
 
@@ -172,24 +174,23 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   function htmlDatas(p) {
-    const partes = [];
-    if (p.cadastro) {
-      partes.push(`<span title="Cadastro"><i class="fa-solid fa-calendar-plus"></i> Cadastro ${fmtData(p.cadastro)}</span>`);
-    }
-    if (p.inicio) {
-      partes.push(`<span class="${atrasoInicio(p) ? "atrasado" : ""}" title="Início"><i class="fa-solid fa-play"></i> Início ${fmtData(p.inicio)}</span>`);
-    }
     const fim = fimDe(p);
     if (fim) {
-      partes.push(`<span class="${atrasoFim(p) ? "atrasado" : ""}" title="Fim"><i class="fa-solid fa-flag-checkered"></i> Fim ${fmtData(fim)}</span>`);
+      return `<span class="${atrasoFim(p) ? "atrasado" : ""}" title="Fim"><i class="fa-solid fa-flag-checkered"></i> ${fmtData(fim)}</span>`;
     }
-    return partes.join("");
+    if (p.inicio) {
+      return `<span class="${atrasoInicio(p) ? "atrasado" : ""}" title="Início"><i class="fa-solid fa-play"></i> ${fmtData(p.inicio)}</span>`;
+    }
+    return "";
   }
 
-  function htmlEquipe(p) {
+  function htmlEquipe(p, curto) {
     const lista = Array.isArray(p.equipe) ? p.equipe.filter((e) => e && e.nome) : [];
     if (!lista.length) return "";
     const titulo = lista.map((e) => (e.usuario ? `${e.nome} (${e.usuario})` : e.nome)).join(", ");
+    if (curto) {
+      return `<span class="equipe" title="${escapeHtml(titulo)}"><i class="fa-solid fa-users"></i> ${lista.length}</span>`;
+    }
     const visivel = lista.map((e) => {
       if (e.usuario && String(e.usuario).toLowerCase() !== String(e.nome || "").toLowerCase()) {
         return `${e.nome} (@${e.usuario})`;
@@ -526,9 +527,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     const resumo = iniciadas
       ? `${iniciadas} iniciada${iniciadas > 1 ? "s" : ""} · ${feitas} de ${acoes.length}`
       : `${feitas} de ${acoes.length}`;
+    const pct = Math.round((feitas / acoes.length) * 100);
     return `
       <div class="acoes-box">
-        <div class="acoes-resumo">${resumo}</div>
+        <div class="acoes-resumo"><span>${resumo}</span><span class="acoes-barra" aria-hidden="true"><i style="width:${pct}%"></i></span></div>
         <ul class="acoes">${itens}</ul>
       </div>`;
   }
@@ -621,7 +623,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function htmlCard(p) {
     return `
-      <article class="kb-card" data-kind="projeto" data-id="${p.id}" data-projeto="${p.id}">
+      <article class="kb-card" draggable="true" data-kind="projeto" data-id="${p.id}" data-projeto="${p.id}">
         <button type="button" class="kb-handle" draggable="true" title="Arrastar" aria-label="Arrastar ${escapeHtml(p.nome)}">
           <i class="fa-solid fa-grip-vertical"></i>
         </button>
@@ -633,7 +635,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           ${htmlAcoes(p)}
           <div class="kb-meta">
             ${p.responsavel ? `<span title="${escapeHtml(p.responsavelUsuario ? `${p.responsavel} (${p.responsavelUsuario})` : p.responsavel)}"><i class="fa-solid fa-user"></i> ${escapeHtml(rotuloPessoa(p.responsavel, p.responsavelUsuario))}</span>` : ""}
-            ${htmlEquipe(p)}
+            ${htmlEquipe(p, true)}
             ${(p.registros || []).length ? `<span><i class="fa-solid fa-clock-rotate-left"></i> ${(p.registros || []).length} ${(p.registros || []).length === 1 ? "registro" : "registros"}</span>` : ""}
             ${(p.entregaveis || []).length ? `<span><i class="fa-solid fa-paperclip"></i> ${textoEntregaveis((p.entregaveis || []).length)}</span>` : ""}
             ${(p.comentarios || []).length ? `<span><i class="fa-solid fa-comment"></i> ${textoComentarios((p.comentarios || []).length)}</span>` : ""}
@@ -651,7 +653,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const travada = p.status === "PAUSADO" || p.status === "CANCELADO";
     const rotulo = (COLUNAS.find((c) => c.id === p.status) || {}).titulo || p.status;
     return `
-      <article class="kb-card kb-card-acao" data-kind="acao" data-id="${a.id}" data-projeto="${p.id}">
+      <article class="kb-card kb-card-acao" ${travada ? 'data-trava="1"' : 'draggable="true"'} data-kind="acao" data-id="${a.id}" data-projeto="${p.id}">
         <button type="button" class="kb-handle" ${travada ? "" : 'draggable="true"'} title="${travada ? "O projeto está " + rotulo.toLowerCase() : "Arrastar"}" aria-label="Arrastar ${escapeHtml(a.texto)}">
           <i class="fa-solid fa-grip-vertical"></i>
         </button>
@@ -2165,13 +2167,26 @@ document.addEventListener("DOMContentLoaded", async () => {
   filtroStatus.addEventListener("change", () => render());
   if (filtroTag) filtroTag.addEventListener("change", () => render());
 
+  board.addEventListener("mousedown", (e) => {
+    const card = e.target.closest(".kb-card");
+    if (!card || card.dataset.trava === "1") return;
+    const interativo = e.target.closest("button, a, input, select, textarea, label");
+    if (interativo && !interativo.classList.contains("kb-handle")) card.draggable = false;
+  });
+  document.addEventListener("mouseup", () => {
+    board.querySelectorAll(".kb-card:not([data-trava])").forEach((card) => {
+      card.draggable = true;
+    });
+  });
+
   board.addEventListener("dragstart", (e) => {
-    const handle = e.target.closest(".kb-handle");
-    if (!handle || filtroLigado()) {
+    const card = e.target.closest(".kb-card");
+    const interativo = e.target.closest("button, a, input, select, textarea, label");
+    if (!card || filtroLigado() || card.dataset.trava === "1" || (interativo && !interativo.classList.contains("kb-handle"))) {
       e.preventDefault();
       return;
     }
-    const card = handle.closest(".kb-card");
+    arrasteAtivo = true;
     dragKind = card.dataset.kind || "projeto";
     dragId = Number(card.dataset.id);
     card.classList.add("dragging");
@@ -2254,14 +2269,27 @@ document.addEventListener("DOMContentLoaded", async () => {
       return;
     }
     const toggle = e.target.closest("[data-toggle]");
-    if (!toggle || !board.contains(toggle)) return;
-    const col = toggle.closest(".kb-col");
-    if (!col) return;
-    const aberta = col.classList.toggle("aberta");
-    if (aberta) colunasAbertas.add(col.dataset.col);
-    else colunasAbertas.delete(col.dataset.col);
-    toggle.setAttribute("aria-expanded", aberta ? "true" : "false");
-    toggle.title = aberta ? "Recolher" : "Mostrar";
+    if (toggle && board.contains(toggle)) {
+      const col = toggle.closest(".kb-col");
+      if (!col) return;
+      const aberta = col.classList.toggle("aberta");
+      if (aberta) colunasAbertas.add(col.dataset.col);
+      else colunasAbertas.delete(col.dataset.col);
+      toggle.setAttribute("aria-expanded", aberta ? "true" : "false");
+      toggle.title = aberta ? "Recolher" : "Mostrar";
+      return;
+    }
+    if (ignorarCliqueCartao) return;
+    if (e.target.closest("button, a, input, select, textarea, label")) return;
+    const card = e.target.closest(".kb-card");
+    if (!card || !board.contains(card)) return;
+    const projeto = projetos.find((x) => Number(x.id) === Number(card.dataset.projeto || card.dataset.id));
+    if (!projeto) return;
+    abrirModal(projeto);
+    if (card.dataset.kind === "acao") {
+      const foco = Number(card.dataset.id);
+      if (foco) requestAnimationFrame(() => destacarAcao(foco));
+    }
   });
 
   board.addEventListener("dragover", (e) => {
@@ -2326,6 +2354,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   board.addEventListener("dragend", () => {
     board.querySelectorAll(".dragging, .over").forEach((el) => el.classList.remove("dragging", "over"));
     if (!salvandoArraste) renderKanban();
+    if (arrasteAtivo) {
+      ignorarCliqueCartao = true;
+      setTimeout(() => { ignorarCliqueCartao = false; }, 80);
+    }
+    arrasteAtivo = false;
     dragId = null;
   });
 

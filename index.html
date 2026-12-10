@@ -39,7 +39,7 @@
     .login-acoes { display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; }
     #loginErro { color: #c62828; font-weight: 600; line-height: 1.45; }
     #loginErro[hidden] { display: none !important; }
-    #app { min-height: 100vh; display: flex; flex-direction: column; }
+    #app { height: 100vh; min-height: 100vh; display: flex; flex-direction: column; }
     #app[hidden] { display: none !important; }
     .topo {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -73,16 +73,20 @@
     .aviso.novo { background: #e3f2fd; }
     .aviso span, .aviso time { color: #607d8b; font-size: 0.78rem; }
     .aviso-vazio { margin: 8px; color: #78909c; }
-    .main-content { flex: 1; overflow: auto; padding: 24px; }
-    .container { max-width: 1600px; margin: 0 auto; }
-    .hint { color: #546e7a; margin-top: -6px; }
+    .main-content { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: 14px 16px 12px; background: #e6edf5; }
+    .container { width: 100%; max-width: none; margin: 0 auto; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .hint { color: #546e7a; margin: 0 0 8px; line-height: 1.4; }
+    details.ajuda { margin: 0 0 10px; color: #546e7a; font-size: 0.86rem; }
+    details.ajuda summary { cursor: pointer; font-weight: 700; color: #455a64; }
+    details.ajuda p { margin: 6px 0 0; line-height: 1.45; }
     .hint.sgc { color: #1565c0; font-weight: 700; }
     .hint.base { color: #3949ab; font-weight: 700; }
     #campoResp.sgc { border-color: #90caf9; background: #e3f2fd; }
     #campoResp.base { border-color: #c5cae9; background: #eef0f8; }
-    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
     .toolbar input[type="search"], .toolbar select {
-      border: 1px solid #cfd8dc; border-radius: 8px; padding: 8px 10px; font: inherit; background: #fff;
+      border: 1px solid #d5dee7; border-radius: 8px; padding: 8px 10px; font: inherit; background: #fff;
+      box-shadow: 0 1px 1px rgba(15, 35, 60, 0.04);
     }
     .toolbar input[type="search"] { min-width: 220px; flex: 1; }
     .btn {
@@ -90,20 +94,25 @@
       padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer;
     }
     .btn.primary { background: var(--cor-principal, #1976d2); border-color: transparent; color: #fff; }
+    #btnNovo { margin-left: auto; }
+    .main-content h1 { font-size: 1.35rem; margin: 0 0 4px; }
     .btn.danger { background: #fff; color: #c62828; border-color: #ffcdd2; }
     .btn:disabled { opacity: 0.55; cursor: wait; }
-    .req-tabs { display: flex; gap: 4px; border-bottom: 2px solid #dee2e6; margin-bottom: 16px; }
+    .req-tabs { display: flex; gap: 4px; margin-bottom: 12px; }
     .req-tab {
-      padding: 10px 18px; border: none; background: none; font-size: 15px; font-weight: 600;
-      color: #6c757d; cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px;
+      padding: 7px 12px; border: none; background: transparent; font-size: 0.92rem; font-weight: 700;
+      color: #5f6f82; cursor: pointer; border-radius: 8px;
     }
-    .req-tab.active { color: var(--cor-principal, #1976d2); border-bottom-color: var(--cor-principal, #1976d2); }
+    .req-tab:hover { background: rgba(255,255,255,0.55); color: #1a2744; }
+    .req-tab.active { color: #1a2744; background: #fff; box-shadow: 0 1px 2px rgba(15, 35, 60, 0.08); }
     .req-panel { display: none; }
-    .req-panel.active { display: block; }
-    .wrap-table { overflow-x: auto; }
+    .req-panel.active { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; }
+    #panelKanban.active { overflow: hidden; }
+    .wrap-table { overflow: auto; background: #fff; border-radius: 12px; box-shadow: 0 1px 2px rgba(15, 35, 60, 0.06); }
     table.ctrl { width: 100%; border-collapse: collapse; background: #fff; }
-    table.ctrl th, table.ctrl td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #eceff1; vertical-align: middle; }
-    table.ctrl th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: #607d8b; }
+    table.ctrl th, table.ctrl td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #eceff1; vertical-align: top; }
+    table.ctrl th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: #607d8b; position: sticky; top: 0; background: #fff; }
+    table.ctrl tbody tr:hover { background: #f5f9fc; }
     .nome-btn {
       border: none; background: none; padding: 0; font: inherit; font-weight: 700; color: #1565c0; cursor: pointer; text-align: left;
     }
@@ -111,27 +120,30 @@
     .atrasado { color: #c62828; font-weight: 700; }
     .muted { color: #78909c; }
     .empty { text-align: center; padding: 28px; color: #78909c; }
-    .kb-board { display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; padding-bottom: 12px; }
+    .kb-board {
+      display: flex; gap: 12px; align-items: stretch; overflow-x: auto; overflow-y: hidden;
+      flex: 1; min-height: 0; height: 100%; padding: 2px 2px 10px;
+    }
     .kb-col {
-      flex: 1 0 280px; max-width: 420px; background: #f4f7f8; border-radius: 12px; padding: 10px;
-      min-height: 280px;
+      flex: 0 0 300px; width: 300px; max-width: 300px; background: #f1f3f6; border-radius: 12px; padding: 8px;
+      min-height: 0; height: 100%; max-height: 100%; display: flex; flex-direction: column;
     }
-    .kb-col.over { outline: 2px dashed #90a4ae; }
-    .kb-col-head { display: flex; align-items: center; justify-content: space-between; margin: 2px 4px 10px; }
-    .kb-col-head h2 { margin: 0; font-size: 0.95rem; }
+    .kb-col.over { background: #e3ebf4; }
+    .kb-col-head { display: flex; align-items: center; justify-content: space-between; margin: 2px 4px 8px; flex: 0 0 auto; }
+    .kb-col-head h2 { margin: 0; font-size: 0.92rem; letter-spacing: 0.01em; }
     .kb-count {
-      min-width: 24px; height: 24px; border-radius: 999px; background: #fff; color: #455a64;
-      display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 700;
+      min-width: 22px; height: 22px; border-radius: 999px; background: rgba(255,255,255,0.85); color: #455a64;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700;
     }
-    .kb-col.fazer { border-top: 4px solid #ef6c00; }
-    .kb-col.andamento { border-top: 4px solid #1976d2; }
-    .kb-col.feito { border-top: 4px solid #43a047; }
-    .kb-col.pausado { border-top: 4px solid #f9a825; }
-    .kb-col.cancelado { border-top: 4px solid #90a4ae; }
-    .kb-col.recolhida { flex: 0 0 auto; width: auto; max-width: none; min-height: 0; }
+    .kb-col.fazer { border-top: 3px solid #ef6c00; }
+    .kb-col.andamento { border-top: 3px solid #1976d2; }
+    .kb-col.feito { border-top: 3px solid #43a047; }
+    .kb-col.pausado { border-top: 3px solid #f9a825; }
+    .kb-col.cancelado { border-top: 3px solid #90a4ae; }
+    .kb-col.recolhida { flex: 0 0 auto; width: auto; max-width: none; min-height: 0; height: auto; align-self: flex-start; }
     .kb-col.recolhida:not(.aberta) .kb-cards { display: none; }
     .kb-col.recolhida:not(.aberta) .kb-col-head { margin: 0; }
-    .kb-col.recolhida.aberta { flex: 1 0 280px; max-width: 420px; min-height: 280px; }
+    .kb-col.recolhida.aberta { flex: 0 0 300px; width: 300px; max-width: 300px; height: 100%; align-self: stretch; max-height: 100%; }
     .kb-head-side { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
     button.kb-col-head {
       width: 100%; border: none; background: transparent; color: inherit; font: inherit;
@@ -140,7 +152,7 @@
     button.kb-col-head:hover { background: transparent; color: inherit; }
     .kb-chevron { color: #90a4ae; font-size: 0.75rem; transition: transform 0.15s ease; }
     .kb-col.recolhida.aberta .kb-chevron { transform: rotate(180deg); }
-    .kb-cards { display: flex; flex-direction: column; gap: 8px; min-height: 80px; }
+    .kb-cards { display: flex; flex-direction: column; gap: 8px; min-height: 48px; overflow: auto; flex: 1; padding: 0 2px 4px; }
     button.kb-mes-head {
       width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
       border: none; background: #e8f5e9; color: #1b5e20; font: inherit; font-size: 0.82rem; font-weight: 700;
@@ -152,19 +164,23 @@
     .kb-mes:not(.aberta) > .kb-mes-cards { display: none; }
     .kb-mes.aberta > .kb-mes-head .kb-chevron { transform: rotate(180deg); }
     .kb-card {
-      background: #fff; border-radius: 10px; padding: 10px 12px 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-      display: flex; align-items: flex-start; gap: 8px;
+      background: #fff; border-radius: 8px; padding: 8px 10px 10px; box-shadow: 0 1px 1px rgba(15, 35, 60, 0.12);
+      display: flex; align-items: flex-start; gap: 4px;
     }
+    .kb-card[draggable="true"] { cursor: grab; }
+    .kb-card[draggable="true"]:active { cursor: grabbing; }
+    .kb-card:hover { background: #f8fafc; }
     .kb-card.dragging { opacity: 0.45; }
-    .kb-card-acao { box-shadow: inset 3px 0 0 #1565c0, 0 1px 3px rgba(0,0,0,0.08); }
+    .kb-card-acao { box-shadow: inset 3px 0 0 #1565c0, 0 1px 1px rgba(15, 35, 60, 0.12); }
     .kb-acao-projeto { margin: 0; font-size: 0.75rem; font-weight: 700; color: #607d8b; }
     .kb-acao-projeto .nome-btn { font-size: 0.75rem; font-weight: 700; color: #607d8b; }
     .kb-badge.acao { background: #e3f2fd; color: #1565c0; }
     .acao-row.acao-foco { outline: 2px solid #1565c0; border-radius: 8px; }
     .kb-handle {
-      flex: 0 0 16px; margin-top: 3px; border: none; background: none; color: #90a4ae;
-      cursor: grab; padding: 0;
+      flex: 0 0 14px; margin-top: 3px; border: none; background: none; color: #b0bec5;
+      cursor: grab; padding: 0; opacity: 0;
     }
+    .kb-card:hover .kb-handle, .kb-card:focus-within .kb-handle { opacity: 1; }
     .kb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
     .kb-card h3 { margin: 0; font-size: 0.95rem; }
     .kb-card h3 .nome-btn { display: block; width: 100%; text-align: left; white-space: normal; }
@@ -175,15 +191,23 @@
     }
     .kb-badge.alta { background: #fff3e0; color: #e65100; }
     .kb-badge.atraso { background: #ffebee; color: #c62828; }
-    .kb-card p { margin: 0; color: #546e7a; font-size: 0.85rem; line-height: 1.35; overflow-wrap: anywhere; }
-    .kb-meta { display: flex; flex-wrap: wrap; gap: 8px 12px; font-size: 0.78rem; color: #607d8b; }
+    .kb-card .kb-main > p:not(.kb-acao-projeto) {
+      margin: 0; color: #546e7a; font-size: 0.82rem; line-height: 1.35; overflow-wrap: anywhere;
+      display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .kb-acao-projeto { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kb-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 0.75rem; color: #607d8b; }
     .kb-meta span { white-space: nowrap; }
     .kb-meta span.equipe, .muted .equipe { white-space: normal; }
     .datas-projeto { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .datas-projeto label { display: block; margin-bottom: 4px; }
-    .kb-card .status-sel { width: 100%; max-width: 100%; box-sizing: border-box; }
+    .kb-card .status-sel { width: 100%; max-width: 100%; box-sizing: border-box; border-color: transparent; background: #f4f6f8; }
+    .kb-card:hover .status-sel, .kb-card:focus-within .status-sel { border-color: #d5dee7; background: #fff; }
+    .kb-card > .kb-main > .acao-situacao { width: 100%; max-width: 100%; }
     .acoes-box { margin: 0; }
-    .acoes-resumo { font-size: 0.75rem; font-weight: 700; color: #607d8b; }
+    .acoes-resumo { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; font-weight: 700; color: #607d8b; }
+    .acoes-barra { flex: 1; height: 5px; border-radius: 99px; background: #e1e7ee; overflow: hidden; min-width: 36px; }
+    .acoes-barra i { display: block; height: 100%; background: #43a047; border-radius: 99px; }
     .acoes { list-style: none; margin: 2px 0 0; padding: 0; }
     .acoes li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
     .acoes li label { display: flex; flex: 1 1 120px; align-items: flex-start; gap: 6px; padding: 2px 0; cursor: pointer; min-width: 0; }
@@ -201,7 +225,7 @@
     }
     .acao-situacao.iniciada { background: #e3f2fd; border-color: #90caf9; color: #1565c0; }
     .acao-situacao.finalizada { background: #e8f5e9; border-color: #a5d6a7; color: #2e7d32; }
-    .kb-card .acoes-box { max-height: 168px; overflow: auto; }
+    .kb-card .acoes-box { max-height: 132px; overflow: auto; }
     .acoes-editor { margin-top: 4px; }
     .acoes-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .acoes-head label { margin: 0; }
@@ -347,14 +371,21 @@
     }
     .modal-panel { display: none; }
     .modal-panel.active { display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
+    .proj-grade { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; align-items: start; }
+    .proj-main, .proj-lado { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    .proj-lado { background: #f6f8fb; border-radius: 12px; padding: 12px; }
+    .proj-lado .datas-projeto { grid-template-columns: 1fr; }
     .modal h2 { margin: 0 0 6px; }
     .modal label { font-size: 0.82rem; font-weight: 700; color: #455a64; }
     .modal input, .modal textarea, .modal select {
       border: 1px solid #cfd8dc; border-radius: 8px; padding: 8px 10px; font: inherit; width: 100%;
     }
     .modal textarea {
-      flex: 0 0 auto; min-height: 140px; height: 140px; max-height: 320px;
+      flex: 0 0 auto; min-height: 96px; height: 96px; max-height: 280px;
       line-height: 1.45; resize: vertical; overflow: auto; box-sizing: border-box;
+    }
+    .acoes-editor {
+      background: #f6f8fb; border-radius: 12px; padding: 10px 12px 12px; margin-top: 4px;
     }
     .modal .marca-projeto input { width: 16px; height: 16px; padding: 0; }
     #blocoComecar { display: flex; flex-direction: column; gap: 8px; }
@@ -364,10 +395,10 @@
       margin: 0; padding-top: 10px; border-top: 1px solid #eceff1; background: #fff;
     }
     .comentarios-lateral {
-      flex: 0 0 440px; width: 440px; min-height: 0;
+      flex: 0 0 360px; width: 360px; min-height: 0;
       display: flex; flex-direction: column; gap: 8px;
-      border-left: 1px solid #eceff1; padding-left: 16px;
-      background: #fff;
+      border-left: 1px solid #eceff1; padding: 0 0 0 14px;
+      background: #f7f9fb;
     }
     .com-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .com-head strong { font-size: 1rem; }
@@ -569,14 +600,21 @@
     .passo-feito { opacity: 0.55; }
     .cli-projetos { display: flex; flex-wrap: wrap; gap: 6px; }
     .cli-acoes { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 6px; }
+    @media (max-width: 1100px) {
+      .proj-grade { grid-template-columns: 1fr; }
+      .proj-lado { position: static; }
+    }
     @media (max-width: 800px) {
-      .kb-col { flex-basis: 86vw; max-width: none; }
-      .kb-col.recolhida:not(.aberta) { flex-basis: auto; width: auto; }
-      .kb-col.recolhida.aberta { flex-basis: 86vw; max-width: none; }
+      #app { height: auto; min-height: 100vh; overflow: visible; }
+      .main-content { overflow: auto; }
+      .kb-board { overflow-y: hidden; }
+      .kb-col { flex-basis: 86vw; width: 86vw; max-width: none; max-height: 70vh; }
+      .kb-col.recolhida:not(.aberta) { flex-basis: auto; width: auto; max-height: none; }
+      .kb-col.recolhida.aberta { flex-basis: 86vw; width: 86vw; max-width: none; }
       .datas-projeto { grid-template-columns: 1fr; }
       .modal-miolo { flex-direction: column; }
       .comentarios-lateral {
-        position: static; width: 100%; flex: 1 1 280px;
+        position: static; width: 100%; flex: 1 1 280px; max-width: none;
         border-left: none; border-top: 1px solid #eceff1;
         padding: 12px 0 0; box-shadow: none;
       }
@@ -651,8 +689,12 @@
   </section>
   <div class="main-content">
     <div class="container">
-      <h1 class="no-print"><i class="fa-solid fa-table-columns"></i> Kanban de projetos</h1>
-      <p class="hint no-print">Quem é responsável do projeto ou está na equipe vê o projeto. Quem só tem ação vê essa ação: ela vai para Concluído quando fica finalizada, e abrir a ação mostra o projeto inteiro. Os mesmos itens na lista e no quadro, com as ações em níveis. Concluído agrupa por mês e ano da data de fim e começa recolhido: clique no mês para abrir. Sem data de fim, o grupo usa a data de cadastro. Pausado e Cancelado ficam recolhidos: clique no título para abrir. O selo Atrasado do projeto acende quando a data de fim já passou, ou quando a de início passou e ele ainda está em A fazer. A aba Cronologia monta a linha do tempo do mês com os registros de cada projeto. Dentro de cada projeto, a aba Entregáveis guarda fotos e PDFs do projeto final.</p>
+      <h1 class="no-print">Quadro</h1>
+      <p class="hint no-print">Clique no cartão para abrir. Arraste para outra coluna. Quem é responsável ou da equipe vê o projeto. Quem só tem ação vê a ação.</p>
+      <details class="ajuda no-print">
+        <summary>Como o quadro funciona</summary>
+        <p>Abrir a ação mostra o projeto inteiro, e a ação vai para Concluído quando fica finalizada. A lista mostra os mesmos itens. Concluído agrupa por mês da data de fim e começa recolhido. Sem data de fim, o grupo usa a data de cadastro. Pausado e Cancelado ficam recolhidos. O selo Atrasado acende quando a data de fim já passou, ou quando a de início passou e o projeto ainda está em A fazer. A cronologia monta o mês com os registros. Entregáveis guarda fotos e PDFs do projeto.</p>
+      </details>
 
       <div class="toolbar no-print">
         <input type="search" id="busca" placeholder="Buscar nome, descrição ou responsável" />
@@ -755,36 +797,43 @@
         <button type="button" class="modal-tab" role="tab" id="tabModalEntregaveis" data-modal-tab="entregaveis" aria-selected="false">Entregáveis</button>
       </div>
       <div class="modal-panel active" id="panelProjeto">
+      <div class="proj-grade">
+      <div class="proj-main">
       <label for="campoNome">Nome</label>
       <input id="campoNome" maxlength="160" />
-      <label for="campoTag">Tags</label>
-      <p class="hint">Suas tags, só nesta conta. Sirva para separar empresa, faculdade e família. O filtro da tela principal usa estas tags.</p>
-      <p class="hint" id="tagTrava" hidden>Salve o projeto antes de marcar uma tag.</p>
-      <div id="listaTagsProjeto"></div>
-      <div class="equipe-add" id="tagForm">
-        <input id="campoTag" maxlength="40" placeholder="Nova tag, ex.: Faculdade" autocomplete="off" />
-        <button type="button" class="btn" id="btnAddTag">Criar e marcar</button>
-      </div>
       <label for="campoDesc">Descrição</label>
-      <textarea id="campoDesc" rows="6" maxlength="1000"></textarea>
-      <label for="campoResp">Responsável</label>
-      <input id="campoResp" list="listaUsuariosSgc" maxlength="100" placeholder="Nome ou usuário" autocomplete="off" />
-      <p class="hint" id="marcaResp">Escolha um usuário para receber as atualizações, ou escreva um nome.</p>
-      <label for="campoEquipe">Equipe de apoio</label>
-      <p class="hint">Quem apoia o projeto, além do responsável. Escolha um usuário com conta nesta página para receber as atualizações no sino. Se o gestor liberou uma base na sua conta, as pessoas dessa base também aparecem: o nome fica gravado, mas o aviso só chega para quem tem conta aqui. Um nome sem cadastro também pode ser escrito.</p>
-      <div id="listaEquipe"></div>
-      <div class="equipe-add">
-        <input id="campoEquipe" list="listaUsuariosSgc" maxlength="120" placeholder="Nome ou usuário" autocomplete="off" />
-        <datalist id="listaUsuariosSgc"></datalist>
-        <button type="button" class="btn" id="btnAddEquipe">Adicionar</button>
+      <textarea id="campoDesc" rows="4" maxlength="1000" placeholder="O que é este projeto"></textarea>
+      <div class="acoes-editor">
+        <div class="acoes-head">
+          <label>Ações</label>
+          <button type="button" class="btn" id="btnAddAcao"><i class="fa-solid fa-plus"></i> Adicionar ação</button>
+        </div>
+        <details class="ajuda">
+          <summary>Como preencher a ação</summary>
+          <p>Cada ação fica em Não iniciada, Iniciada ou Finalizada. A seta da direita desce um nível, até o 3, e a da esquerda sobe. Alta e Atrasado marcam a ação, separado das datas do projeto. Quem tem conta nesta página recebe o aviso no sino. As bases liberadas na conta também entram na lista, sem aviso. A lista começa com Pesquisa, Criação de arte, Gráfica / orçamento e Outra. Criar etapa grava um nome só desta conta. O ícone de cópia duplica uma ação.</p>
+        </details>
+        <div id="listaAcoes"></div>
       </div>
-      <label for="campoConvite">Convidar para este projeto</label>
-      <p class="hint">Informe o e-mail. Se a pessoa já tiver conta, o projeto aparece no quadro dela. Se não tiver, copie o link e envie para ela se cadastrar com esse e-mail.</p>
-      <p class="hint" id="conviteTrava" hidden>Salve o projeto antes de convidar.</p>
-      <div id="listaConvites"></div>
-      <div class="equipe-add" id="conviteForm">
-        <input id="campoConvite" type="email" maxlength="200" placeholder="e-mail@empresa.com" autocomplete="off" />
-        <button type="button" class="btn" id="btnConvidar">Convidar</button>
+      <div class="acoes-editor">
+        <div class="acoes-head">
+          <label>Registros da cronologia</label>
+          <button type="button" class="btn" id="btnAddRegistro"><i class="fa-solid fa-plus"></i> Adicionar registro</button>
+        </div>
+        <p class="hint">Etapa com data. A aba Cronologia desenha o mês a partir daqui.</p>
+        <div id="listaRegistros"></div>
+      </div>
+      </div>
+      <aside class="proj-lado">
+      <label for="campoStatus">Status</label>
+      <select id="campoStatus">
+        <option value="A FAZER">A fazer</option>
+        <option value="EM ANDAMENTO">Em andamento</option>
+        <option value="CONCLUIDO">Concluído</option>
+        <option value="PAUSADO">Pausado</option>
+        <option value="CANCELADO">Cancelado</option>
+      </select>
+      <div class="marca-projeto">
+        <label><input type="checkbox" id="campoPrioridade" /> Prioridade alta</label>
       </div>
       <div class="datas-projeto">
         <div>
@@ -800,32 +849,37 @@
           <input id="campoFim" type="date" />
         </div>
       </div>
-      <label for="campoStatus">Status</label>
-      <select id="campoStatus">
-        <option value="A FAZER">A fazer</option>
-        <option value="EM ANDAMENTO">Em andamento</option>
-        <option value="CONCLUIDO">Concluído</option>
-        <option value="PAUSADO">Pausado</option>
-        <option value="CANCELADO">Cancelado</option>
-      </select>
-      <div class="marca-projeto">
-        <label><input type="checkbox" id="campoPrioridade" /> Prioridade alta</label>
+      <label for="campoResp">Responsável</label>
+      <input id="campoResp" list="listaUsuariosSgc" maxlength="100" placeholder="Nome ou usuário" autocomplete="off" />
+      <p class="hint" id="marcaResp">Escolha um usuário para receber as atualizações, ou escreva um nome.</p>
+      <label for="campoEquipe">Equipe de apoio</label>
+      <details class="ajuda">
+        <summary>Quem entra na equipe</summary>
+        <p>Escolha um usuário com conta nesta página para receber as atualizações no sino. Se o gestor liberou uma base na sua conta, as pessoas dessa base também aparecem: o nome fica gravado, mas o aviso só chega para quem tem conta aqui. Um nome sem cadastro também pode ser escrito.</p>
+      </details>
+      <div id="listaEquipe"></div>
+      <div class="equipe-add">
+        <input id="campoEquipe" list="listaUsuariosSgc" maxlength="120" placeholder="Nome ou usuário" autocomplete="off" />
+        <datalist id="listaUsuariosSgc"></datalist>
+        <button type="button" class="btn" id="btnAddEquipe">Adicionar</button>
       </div>
-      <div class="acoes-editor">
-        <div class="acoes-head">
-          <label>Ações</label>
-          <button type="button" class="btn" id="btnAddAcao"><i class="fa-solid fa-plus"></i> Adicionar ação</button>
-        </div>
-        <p class="hint">Checklist em níveis. Cada ação fica em Não iniciada, Iniciada ou Finalizada. A seta da direita desce um nível (até o 3) e a da esquerda sobe. Alta e Atrasado marcam a ação, separado das datas do projeto. Cada ação tem um responsável. Quem tem conta nesta página recebe o aviso no sino. As bases liberadas na sua conta também entram na lista, sem aviso. A lista começa com Pesquisa, Criação de arte, Gráfica / orçamento e Outra. Criar etapa grava um nome só desta conta. Texto livre deixa escrever a ação. O ícone de cópia duplica uma ação para editar.</p>
-        <div id="listaAcoes"></div>
+      <label for="campoTag">Tags</label>
+      <p class="hint">Suas tags, só nesta conta. O filtro do quadro usa estas tags.</p>
+      <p class="hint" id="tagTrava" hidden>Salve o projeto antes de marcar uma tag.</p>
+      <div id="listaTagsProjeto"></div>
+      <div class="equipe-add" id="tagForm">
+        <input id="campoTag" maxlength="40" placeholder="Nova tag, ex.: Faculdade" autocomplete="off" />
+        <button type="button" class="btn" id="btnAddTag">Criar e marcar</button>
       </div>
-      <div class="acoes-editor">
-        <div class="acoes-head">
-          <label>Registros da cronologia</label>
-          <button type="button" class="btn" id="btnAddRegistro"><i class="fa-solid fa-plus"></i> Adicionar registro</button>
-        </div>
-        <p class="hint">Etapa com data. A aba Cronologia desenha o mês a partir daqui. As etapas desta conta aparecem na lista. Outra serve para um nome que não está na lista.</p>
-        <div id="listaRegistros"></div>
+      <label for="campoConvite">Convidar</label>
+      <p class="hint">Se a pessoa já tiver conta, o projeto aparece no quadro dela. Se não tiver, copie o link.</p>
+      <p class="hint" id="conviteTrava" hidden>Salve o projeto antes de convidar.</p>
+      <div id="listaConvites"></div>
+      <div class="equipe-add" id="conviteForm">
+        <input id="campoConvite" type="email" maxlength="200" placeholder="e-mail@empresa.com" autocomplete="off" />
+        <button type="button" class="btn" id="btnConvidar">Convidar</button>
+      </div>
+      </aside>
       </div>
       </div>
       <div class="modal-panel" id="panelEntregaveis">
@@ -906,7 +960,7 @@
   <script src="js/cronologia.js?v=20261126etapas"></script>
   <script src="js/db.js?v=20261210acao"></script>
   <script src="js/sessao.js?v=20261209usuario"></script>
-  <script src="js/kanban.js?v=20261210painel"></script>
+  <script src="js/kanban.js?v=20261210layout"></script>
   <script src="js/clientes.js?v=20261207clientes"></script>
 </body>
 </html>
