@@ -375,6 +375,17 @@
     .modal.dentro .modal-cliente-nome { color: #fff; }
     .modal.dentro #btnFecharProjeto,
     .modal.dentro #btnFecharProjeto:hover { color: #fff; font-size: 1.6rem; }
+    .tags-topo {
+      flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    }
+    .modal.dentro .tags-topo {
+      margin: -4px -22px 0; padding: 8px 22px 10px;
+      background: #f3f6fb; border-bottom: 1px solid #e3e8ee;
+    }
+    .tags-topo #listaTagsProjeto { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+    .tags-topo .tag-opcao { margin: 0; }
+    .tags-topo #tagForm { flex: 1 1 220px; max-width: 360px; }
+    .tags-topo .hint { margin: 0; }
     .modal-miolo {
       flex: 1 1 auto; min-height: 0; display: flex; align-items: stretch; gap: 18px;
       position: relative;
@@ -808,6 +819,14 @@
         </div>
         <button type="button" class="com-fechar" id="btnFecharProjeto" aria-label="Fechar projeto">&times;</button>
       </div>
+      <div class="tags-topo">
+        <div id="listaTagsProjeto"></div>
+        <p class="hint" id="tagTrava" hidden>Salve o projeto antes de marcar uma tag.</p>
+        <div class="equipe-add" id="tagForm">
+          <input id="campoTag" maxlength="40" placeholder="Nova tag, ex.: Faculdade" autocomplete="off" aria-label="Nova tag" />
+          <button type="button" class="btn" id="btnAddTag">Criar e marcar</button>
+        </div>
+      </div>
       <div class="modal-miolo">
       <div class="modal-corpo">
       <div id="blocoComecar" hidden>
@@ -887,14 +906,6 @@
         <input id="campoEquipe" list="listaUsuariosSgc" maxlength="120" placeholder="Nome ou usuário" autocomplete="off" />
         <datalist id="listaUsuariosSgc"></datalist>
         <button type="button" class="btn" id="btnAddEquipe">Adicionar</button>
-      </div>
-      <label for="campoTag">Tags</label>
-      <p class="hint">Suas tags, só nesta conta. O filtro do quadro usa estas tags.</p>
-      <p class="hint" id="tagTrava" hidden>Salve o projeto antes de marcar uma tag.</p>
-      <div id="listaTagsProjeto"></div>
-      <div class="equipe-add" id="tagForm">
-        <input id="campoTag" maxlength="40" placeholder="Nova tag, ex.: Faculdade" autocomplete="off" />
-        <button type="button" class="btn" id="btnAddTag">Criar e marcar</button>
       </div>
       <label for="campoConvite">Convidar</label>
       <p class="hint">Se a pessoa já tiver conta, o projeto aparece no quadro dela. Se não tiver, copie o link.</p>
