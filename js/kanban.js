@@ -53,6 +53,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   let acoesEdit = [];
   let registrosEdit = [];
   let dragId = null;
+  let dragKind = "projeto";
   let salvandoArraste = false;
   const thumbs = new Map();
   let geracaoEnt = 0;
@@ -60,6 +61,70 @@ document.addEventListener("DOMContentLoaded", async () => {
   function usuario() {
     const eu = window.GestaoDB && window.GestaoDB.eu;
     return (eu && (eu.usuario || eu.nome)) || "";
+  }
+
+  function loginEu() {
+    const eu = window.GestaoDB && window.GestaoDB.eu;
+    return String((eu && eu.usuario) || "").trim().toLowerCase();
+  }
+
+  function nomeEu() {
+    const eu = window.GestaoDB && window.GestaoDB.eu;
+    return String((eu && eu.nome) || "").trim().toLowerCase();
+  }
+
+  function mesmaPessoa(usuarioCampo, nomeCampo) {
+    const login = loginEu();
+    const u = String(usuarioCampo || "").trim().toLowerCase();
+    if (login && u) return u === login;
+    const n = String(nomeCampo || "").trim().toLowerCase();
+    if (!n) return false;
+    const meuNome = nomeEu();
+    return n === login || (!!meuNome && n === meuNome);
+  }
+
+  function veProjetoInteiro(p) {
+    if (mesmaPessoa(p.responsavelUsuario, p.responsavel)) return true;
+    if (mesmaPessoa("", p.criadoPor)) return true;
+    return (p.equipe || []).some((e) => mesmaPessoa(e.usuario, e.nome));
+  }
+
+  function acoesMinhas(p) {
+    return (p.acoes || []).filter((a) => mesmaPessoa(a.responsavelUsuario, a.responsavel));
+  }
+
+  function situacaoDaColuna(col) {
+    if (col === "A FAZER") return "nao_iniciada";
+    if (col === "EM ANDAMENTO") return "iniciada";
+    if (col === "CONCLUIDO") return "finalizada";
+    return "";
+  }
+
+  function colunaDoItem(item) {
+    if (item.kind === "projeto") return item.projeto.status;
+    if (item.projeto.status === "PAUSADO" || item.projeto.status === "CANCELADO") return item.projeto.status;
+    const s = situacaoDe(item.acao);
+    if (s === "finalizada") return "CONCLUIDO";
+    if (s === "iniciada") return "EM ANDAMENTO";
+    return "A FAZER";
+  }
+
+  function compararItem(a, b) {
+    if (a.kind !== b.kind) return a.kind === "projeto" ? -1 : 1;
+    return (Number(a.ordem) || 0) - (Number(b.ordem) || 0) || Number(a.id) - Number(b.id);
+  }
+
+  function acharAcao(id) {
+    for (const p of projetos) {
+      const acao = (p.acoes || []).find((a) => Number(a.id) === Number(id));
+      if (acao) return { projeto: p, acao };
+    }
+    return null;
+  }
+
+  function cardArraste() {
+    if (!dragId) return null;
+    return board.querySelector(`.kb-card[data-kind="${dragKind}"][data-id="${dragId}"]`);
   }
 
   function escapeHtml(s) {
@@ -387,10 +452,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function visiveis() {
     const q = busca.value.trim().toLowerCase();
-    const filtro = filtroStatus.value;
     const tagId = filtroTag ? filtroTag.value : "";
     return projetos.filter((p) => {
-      if (filtro && p.status !== filtro) return false;
       if (tagId && !(p.tags || []).some((t) => String(t.id) === tagId)) return false;
       if (!q) return true;
       const acoesTxt = (p.acoes || []).map((a) => `${a.texto} ${a.responsavel || ""} ${a.responsavelUsuario || ""}`).join(" ");
@@ -400,6 +463,26 @@ document.addEventListener("DOMContentLoaded", async () => {
       const tagsTxt = (p.tags || []).map((t) => t.nome).join(" ");
       return [p.nome, p.descricao, p.responsavel, p.responsavelUsuario, equipeTxt, acoesTxt, entTxt, comTxt, tagsTxt].join(" ").toLowerCase().includes(q);
     });
+  }
+
+  function itensPainel() {
+    const filtro = filtroStatus.value;
+    const saida = [];
+    for (const p of visiveis()) {
+      if (veProjetoInteiro(p)) {
+        saida.push({ kind: "projeto", id: p.id, projeto: p, ordem: p.ordem });
+        continue;
+      }
+      const minhas = acoesMinhas(p);
+      if (!minhas.length) {
+        saida.push({ kind: "projeto", id: p.id, projeto: p, ordem: p.ordem });
+        continue;
+      }
+      for (const acao of minhas) {
+        saida.push({ kind: "acao", id: acao.id, projeto: p, acao, ordem: acao.ordem });
+      }
+    }
+    return saida.filter((item) => !filtro || colunaDoItem(item) === filtro);
   }
 
   function htmlTags(p) {
@@ -450,14 +533,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       </div>`;
   }
 
-  function renderLista() {
-    const linhas = visiveis();
-    if (!linhas.length) {
-      tbody.innerHTML = `<tr><td class="empty" colspan="6">Nenhum projeto para mostrar.</td></tr>`;
-      return;
-    }
-    tbody.innerHTML = linhas.map((p) => `
-      <tr data-id="${p.id}">
+  function htmlLinhaProjeto(p) {
+    return `
+      <tr data-kind="projeto" data-id="${p.id}">
         <td>
           <button type="button" class="nome-btn" data-edit="${p.id}">${escapeHtml(p.nome)}</button>
           ${htmlBadges({ prioridadeAlta: p.prioridadeAlta, atrasado: estaAtrasado(p) })}
@@ -472,8 +550,41 @@ document.addEventListener("DOMContentLoaded", async () => {
         <td class="${atrasoInicio(p) ? "atrasado" : ""}">${fmtData(p.inicio) || "—"}</td>
         <td class="${atrasoFim(p) ? "atrasado" : ""}">${fmtData(fimDe(p)) || "—"}</td>
         <td><select class="status-sel" data-id="${p.id}" aria-label="Status de ${escapeHtml(p.nome)}">${opcoesStatus(p.status)}</select></td>
-      </tr>
-    `).join("");
+      </tr>`;
+  }
+
+  function htmlLinhaAcao(item) {
+    const p = item.projeto;
+    const a = item.acao;
+    const situacao = situacaoDe(a);
+    const travada = p.status === "PAUSADO" || p.status === "CANCELADO";
+    const rotulo = (COLUNAS.find((c) => c.id === p.status) || {}).titulo || p.status;
+    return `
+      <tr data-kind="acao" data-id="${a.id}">
+        <td>
+          <button type="button" class="nome-btn" data-edit="${p.id}" data-acao-foco="${a.id}">${escapeHtml(a.texto)}</button>
+          <div class="muted">Ação no projeto ${escapeHtml(p.nome)} · projeto ${escapeHtml(rotulo)}</div>
+          ${htmlBadges(a, true)}
+        </td>
+        <td>${escapeHtml(rotuloPessoa(p.responsavel, p.responsavelUsuario))}</td>
+        <td>${fmtData(p.cadastro) || "—"}</td>
+        <td class="${atrasoInicio(p) ? "atrasado" : ""}">${fmtData(p.inicio) || "—"}</td>
+        <td class="${atrasoFim(p) ? "atrasado" : ""}">${fmtData(fimDe(p)) || "—"}</td>
+        <td>${travada
+          ? escapeHtml(rotulo)
+          : `<select class="acao-situacao ${situacao}" data-acao="${a.id}" aria-label="Status de ${escapeHtml(a.texto)}">${opcoesSituacao(situacao)}</select>`}</td>
+      </tr>`;
+  }
+
+  function renderLista() {
+    const linhas = itensPainel();
+    if (!linhas.length) {
+      tbody.innerHTML = `<tr><td class="empty" colspan="6">Nada para mostrar.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = linhas.map((item) => (
+      item.kind === "acao" ? htmlLinhaAcao(item) : htmlLinhaProjeto(item.projeto)
+    )).join("");
   }
 
   function colunaVisivel(col, qtd) {
@@ -510,7 +621,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function htmlCard(p) {
     return `
-      <article class="kb-card" data-id="${p.id}">
+      <article class="kb-card" data-kind="projeto" data-id="${p.id}" data-projeto="${p.id}">
         <button type="button" class="kb-handle" draggable="true" title="Arrastar" aria-label="Arrastar ${escapeHtml(p.nome)}">
           <i class="fa-solid fa-grip-vertical"></i>
         </button>
@@ -533,12 +644,38 @@ document.addEventListener("DOMContentLoaded", async () => {
       </article>`;
   }
 
+  function htmlCardAcao(item) {
+    const p = item.projeto;
+    const a = item.acao;
+    const situacao = situacaoDe(a);
+    const travada = p.status === "PAUSADO" || p.status === "CANCELADO";
+    const rotulo = (COLUNAS.find((c) => c.id === p.status) || {}).titulo || p.status;
+    return `
+      <article class="kb-card kb-card-acao" data-kind="acao" data-id="${a.id}" data-projeto="${p.id}">
+        <button type="button" class="kb-handle" ${travada ? "" : 'draggable="true"'} title="${travada ? "O projeto está " + rotulo.toLowerCase() : "Arrastar"}" aria-label="Arrastar ${escapeHtml(a.texto)}">
+          <i class="fa-solid fa-grip-vertical"></i>
+        </button>
+        <div class="kb-main">
+          <p class="kb-acao-projeto"><button type="button" class="nome-btn" data-edit="${p.id}" data-acao-foco="${a.id}">${escapeHtml(p.nome)}</button></p>
+          <h3><button type="button" class="nome-btn" data-edit="${p.id}" data-acao-foco="${a.id}">${escapeHtml(a.texto)}</button></h3>
+          <span class="kb-badges"><span class="kb-badge acao">Ação</span></span>
+          ${htmlBadges(a, true)}
+          <div class="kb-meta"><span>Projeto ${escapeHtml(rotulo)}</span></div>
+          ${travada ? "" : `<select class="acao-situacao ${situacao}" data-acao="${a.id}" aria-label="Status de ${escapeHtml(a.texto)}">${opcoesSituacao(situacao)}</select>`}
+        </div>
+      </article>`;
+  }
+
+  function htmlCartao(item) {
+    return item.kind === "acao" ? htmlCardAcao(item) : htmlCard(item.projeto);
+  }
+
   function htmlMeses(cards) {
     const grupos = new Map();
-    for (const p of cards) {
-      const chave = chaveMes(p);
+    for (const item of cards) {
+      const chave = chaveMes(item.projeto);
       if (!grupos.has(chave)) grupos.set(chave, []);
-      grupos.get(chave).push(p);
+      grupos.get(chave).push(item);
     }
     const chaves = [...grupos.keys()].sort((a, b) => (mesAntes(a, b) ? -1 : mesAntes(b, a) ? 1 : 0));
     return chaves.map((chave) => {
@@ -550,19 +687,19 @@ document.addEventListener("DOMContentLoaded", async () => {
             <span class="kb-mes-titulo">${escapeHtml(rotuloMes(chave))}</span>
             <span class="kb-head-side"><span class="kb-count">${lista.length}</span><i class="fa-solid fa-chevron-down kb-chevron" aria-hidden="true"></i></span>
           </button>
-          <div class="kb-mes-cards">${lista.map(htmlCard).join("")}</div>
+          <div class="kb-mes-cards">${lista.map(htmlCartao).join("")}</div>
         </section>`;
     }).join("");
   }
 
   function renderKanban() {
-    const itens = visiveis();
+    const itens = itensPainel();
     board.innerHTML = COLUNAS.map((col) => {
       const cards = itens
-        .filter((p) => p.status === col.id)
-        .sort((a, b) => a.ordem - b.ordem || a.id - b.id);
+        .filter((item) => colunaDoItem(item) === col.id)
+        .sort(compararItem);
       const aberta = colunaVisivel(col, cards.length);
-      const html = col.id === "CONCLUIDO" ? htmlMeses(cards) : cards.map(htmlCard).join("");
+      const html = col.id === "CONCLUIDO" ? htmlMeses(cards) : cards.map(htmlCartao).join("");
       const head = col.recolhida
         ? `<button type="button" class="kb-col-head" data-toggle="${col.id}" aria-expanded="${aberta ? "true" : "false"}" title="${aberta ? "Recolher" : "Mostrar"}">
             <h2>${col.titulo}</h2>
@@ -572,7 +709,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       return `
         <section class="kb-col ${col.tom}${col.recolhida ? " recolhida" : ""}${col.recolhida && aberta ? " aberta" : ""}" data-col="${col.id}">
           ${head}
-          <div class="kb-cards">${html || `<div class="empty">Nenhum projeto</div>`}</div>
+          <div class="kb-cards">${html || `<div class="empty">Nada nesta coluna</div>`}</div>
         </section>
       `;
     }).join("");
@@ -698,7 +835,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       const podeSubir = a.nivel > 1;
       const recuo = (a.nivel - 1) * 18;
       return `
-        <div class="acao-row" data-i="${i}" style="margin-left:${recuo}px">
+        <div class="acao-row" data-i="${i}" data-acao-id="${a.id || ""}" style="margin-left:${recuo}px">
           <span class="nv-tag">Nível ${a.nivel}</span>
           <button type="button" class="ico" data-subir="${i}" title="Subir um nível" aria-label="Subir um nível" ${podeSubir ? "" : "disabled"}>
             <i class="fa-solid fa-arrow-left"></i>
@@ -1408,8 +1545,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     const out = [];
     board.querySelectorAll(".kb-col").forEach((col) => {
       const status = col.dataset.col;
-      col.querySelectorAll(".kb-card").forEach((card, i) => {
-        out.push({ id: Number(card.dataset.id), status, ordem: i });
+      let ordemProjeto = 0;
+      col.querySelectorAll(".kb-card").forEach((card) => {
+        const kind = card.dataset.kind || "projeto";
+        out.push({
+          kind,
+          id: Number(card.dataset.id),
+          status,
+          ordem: kind === "projeto" ? ordemProjeto++ : 0,
+        });
       });
     });
     return out;
@@ -1421,47 +1565,58 @@ document.addEventListener("DOMContentLoaded", async () => {
       return;
     }
     const mudou = [];
+    const mudouAcao = [];
     for (const item of layout) {
+      if (item.kind === "acao") {
+        const sit = situacaoDaColuna(item.status);
+        const achado = acharAcao(item.id);
+        if (!sit || !achado) continue;
+        if (achado.projeto.status === "PAUSADO" || achado.projeto.status === "CANCELADO") continue;
+        if (situacaoDe(achado.acao) !== sit) mudouAcao.push({ acao: achado.acao, situacao: sit });
+        continue;
+      }
       const p = projetos.find((x) => Number(x.id) === item.id);
       if (!p) continue;
       if (p.status !== item.status || Number(p.ordem) !== item.ordem) mudou.push(item);
     }
-    if (!mudou.length) {
-      renderLista();
+    if (!mudou.length && !mudouAcao.length) {
+      render();
       return;
     }
-    const antes = projetos.map((p) => ({ ...p }));
+    const antes = projetos.map((p) => ({
+      ...p,
+      acoes: (p.acoes || []).map((a) => ({ ...a })),
+    }));
+    for (const item of mudouAcao) {
+      item.acao.situacao = item.situacao;
+      item.acao.feito = item.situacao === "finalizada";
+    }
     for (const item of mudou) {
       const p = projetos.find((x) => Number(x.id) === item.id);
       if (!p) continue;
       p.status = item.status;
       p.ordem = item.ordem;
     }
-    const mexeConcluido = mudou.some((item) => {
-      const velho = antes.find((p) => Number(p.id) === item.id);
-      return item.status === "CONCLUIDO" || (velho && velho.status === "CONCLUIDO");
-    });
+    const mexeConcluido = mudou.some((item) => item.status === "CONCLUIDO")
+      || mudouAcao.some((item) => item.situacao === "finalizada");
     if (mexeConcluido) {
       for (const item of mudou) {
         if (item.status !== "CONCLUIDO") continue;
         const p = projetos.find((x) => Number(x.id) === item.id);
         if (p) mesesAbertos.add(chaveMes(p));
       }
-      render();
-    } else {
-      renderLista();
-      board.querySelectorAll(".kb-col").forEach((col) => {
-        const lista = col.querySelector(".kb-cards");
-        const n = lista.querySelectorAll(".kb-card").length;
-        const badge = col.querySelector(".kb-count");
-        if (badge) badge.textContent = String(n);
-        const vazio = lista.querySelector(":scope > .empty");
-        if (n && vazio) vazio.remove();
-        if (!n && !vazio) lista.insertAdjacentHTML("beforeend", `<div class="empty">Nenhum projeto</div>`);
-      });
+      for (const item of mudouAcao) {
+        if (item.situacao !== "finalizada") continue;
+        const achado = acharAcao(item.acao.id);
+        if (achado) mesesAbertos.add(chaveMes(achado.projeto));
+      }
     }
+    render();
     try {
-      await api("POST", "mover", { body: { itens: mudou } });
+      if (mudou.length) await api("POST", "mover", { body: { itens: mudou } });
+      for (const item of mudouAcao) {
+        await api("POST", "marcar", { body: { id: item.acao.id, situacao: item.situacao } });
+      }
     } catch (err) {
       projetos = antes;
       render();
@@ -1986,11 +2141,21 @@ document.addEventListener("DOMContentLoaded", async () => {
     await mudarStatus(Number(sel.dataset.id), sel.value);
   });
 
+  function destacarAcao(id) {
+    const row = document.querySelector(`#listaAcoes [data-acao-id="${id}"]`);
+    if (!row) return;
+    row.classList.add("acao-foco");
+    row.scrollIntoView({ block: "center" });
+  }
+
   document.body.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-edit]");
     if (!btn) return;
     const p = projetos.find((x) => Number(x.id) === Number(btn.dataset.edit));
-    if (p) abrirModal(p);
+    if (!p) return;
+    abrirModal(p);
+    const foco = Number(btn.dataset.acaoFoco);
+    if (foco) requestAnimationFrame(() => destacarAcao(foco));
   });
 
   busca.addEventListener("input", () => {
@@ -2007,6 +2172,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       return;
     }
     const card = handle.closest(".kb-card");
+    dragKind = card.dataset.kind || "projeto";
     dragId = Number(card.dataset.id);
     card.classList.add("dragging");
     if (e.dataTransfer) {
@@ -2102,19 +2268,23 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!dragId) return;
     const col = e.target.closest(".kb-col");
     if (!col) return;
+    if (dragKind === "acao" && (col.dataset.col === "PAUSADO" || col.dataset.col === "CANCELADO")) {
+      board.querySelectorAll(".kb-col.over").forEach((el) => el.classList.remove("over"));
+      return;
+    }
     e.preventDefault();
     board.querySelectorAll(".kb-col.over").forEach((el) => {
       if (el !== col) el.classList.remove("over");
     });
     col.classList.add("over");
     abrirParaArraste(col);
-    const card = board.querySelector(`.kb-card[data-id="${dragId}"]`);
+    const card = cardArraste();
     if (!card) return;
     const origem = card.closest(".kb-col");
     let lista;
     let posicionar = true;
     if (col.dataset.col === "CONCLUIDO") {
-      const projeto = projetos.find((x) => Number(x.id) === dragId);
+      const projeto = projetos.find((x) => Number(x.id) === Number(card.dataset.projeto));
       lista = garantirMes(col, chaveMes(projeto || {}));
       const mesCard = lista.closest(".kb-mes");
       const sobre = e.target.closest(".kb-mes");
@@ -2141,7 +2311,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (!dragId) return;
     e.preventDefault();
     salvandoArraste = true;
-    const card = board.querySelector(`.kb-card[data-id="${dragId}"]`);
+    const card = cardArraste();
     const dest = card && card.closest(".kb-col");
     if (dest && dest.classList.contains("recolhida")) {
       colunasAbertas.add(dest.dataset.col);

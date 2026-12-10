@@ -156,6 +156,11 @@
       display: flex; align-items: flex-start; gap: 8px;
     }
     .kb-card.dragging { opacity: 0.45; }
+    .kb-card-acao { box-shadow: inset 3px 0 0 #1565c0, 0 1px 3px rgba(0,0,0,0.08); }
+    .kb-acao-projeto { margin: 0; font-size: 0.75rem; font-weight: 700; color: #607d8b; }
+    .kb-acao-projeto .nome-btn { font-size: 0.75rem; font-weight: 700; color: #607d8b; }
+    .kb-badge.acao { background: #e3f2fd; color: #1565c0; }
+    .acao-row.acao-foco { outline: 2px solid #1565c0; border-radius: 8px; }
     .kb-handle {
       flex: 0 0 16px; margin-top: 3px; border: none; background: none; color: #90a4ae;
       cursor: grab; padding: 0;
@@ -647,7 +652,7 @@
   <div class="main-content">
     <div class="container">
       <h1 class="no-print"><i class="fa-solid fa-table-columns"></i> Kanban de projetos</h1>
-      <p class="hint no-print">Os mesmos projetos na lista e no quadro, com as ações em níveis. Concluído agrupa por mês e ano da data de fim e começa recolhido: clique no mês para abrir. Sem data de fim, o grupo usa a data de cadastro. Pausado e Cancelado ficam recolhidos: clique no título para abrir. O selo Atrasado do projeto acende quando a data de fim já passou, ou quando a de início passou e ele ainda está em A fazer. A aba Cronologia monta a linha do tempo do mês com os registros de cada projeto. Dentro de cada projeto, a aba Entregáveis guarda fotos e PDFs do projeto final.</p>
+      <p class="hint no-print">Quem é responsável do projeto ou está na equipe vê o projeto. Quem só tem ação vê essa ação: ela vai para Concluído quando fica finalizada, e abrir a ação mostra o projeto inteiro. Os mesmos itens na lista e no quadro, com as ações em níveis. Concluído agrupa por mês e ano da data de fim e começa recolhido: clique no mês para abrir. Sem data de fim, o grupo usa a data de cadastro. Pausado e Cancelado ficam recolhidos: clique no título para abrir. O selo Atrasado do projeto acende quando a data de fim já passou, ou quando a de início passou e ele ainda está em A fazer. A aba Cronologia monta a linha do tempo do mês com os registros de cada projeto. Dentro de cada projeto, a aba Entregáveis guarda fotos e PDFs do projeto final.</p>
 
       <div class="toolbar no-print">
         <input type="search" id="busca" placeholder="Buscar nome, descrição ou responsável" />
@@ -901,7 +906,7 @@
   <script src="js/cronologia.js?v=20261126etapas"></script>
   <script src="js/db.js?v=20261210acao"></script>
   <script src="js/sessao.js?v=20261209usuario"></script>
-  <script src="js/kanban.js?v=20261210comentarios"></script>
+  <script src="js/kanban.js?v=20261210painel"></script>
   <script src="js/clientes.js?v=20261207clientes"></script>
 </body>
 </html>
