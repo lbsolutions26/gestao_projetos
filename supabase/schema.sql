@@ -44,6 +44,7 @@ create table if not exists public.projeto_acoes (
   texto text not null check (char_length(texto) <= 300),
   nivel smallint not null default 1 check (nivel between 1 and 3),
   feito boolean not null default false,
+  situacao text not null default 'nao_iniciada',
   prioridade_alta boolean not null default false,
   atrasado boolean not null default false,
   ordem integer not null default 0,
@@ -53,6 +54,15 @@ create table if not exists public.projeto_acoes (
 
 alter table public.projeto_acoes add column if not exists responsavel text;
 alter table public.projeto_acoes add column if not exists responsavel_usuario text;
+alter table public.projeto_acoes add column if not exists situacao text;
+update public.projeto_acoes
+set situacao = case when feito then 'finalizada' else 'nao_iniciada' end
+where situacao is null or situacao not in ('nao_iniciada', 'iniciada', 'finalizada');
+alter table public.projeto_acoes alter column situacao set default 'nao_iniciada';
+alter table public.projeto_acoes alter column situacao set not null;
+alter table public.projeto_acoes drop constraint if exists projeto_acoes_situacao_chk;
+alter table public.projeto_acoes add constraint projeto_acoes_situacao_chk
+  check (situacao in ('nao_iniciada', 'iniciada', 'finalizada'));
 
 create index if not exists projeto_acoes_idx on public.projeto_acoes (projeto_id, ordem, id);
 
@@ -664,6 +674,7 @@ declare
   v_reg_cor text;
   v_acao_resp text;
   v_acao_login text;
+  v_acao_sit text;
 begin
   if v_uid is null then
     raise exception 'Faça login.';
@@ -827,14 +838,22 @@ begin
         ) into v_pessoa_nome;
         if v_pessoa_nome is not null then v_acao_resp := left(v_pessoa_nome, 100); end if;
       end if;
+      v_acao_sit := lower(trim(coalesce(item->>'situacao', '')));
+      if v_acao_sit not in ('nao_iniciada', 'iniciada', 'finalizada') then
+        v_acao_sit := case
+          when coalesce((item->>'feito')::boolean, false) then 'finalizada'
+          else 'nao_iniciada'
+        end;
+      end if;
       insert into public.projeto_acoes (
-        projeto_id, texto, nivel, feito, prioridade_alta, atrasado, ordem, responsavel, responsavel_usuario
+        projeto_id, texto, nivel, feito, situacao, prioridade_alta, atrasado, ordem, responsavel, responsavel_usuario
       )
       values (
         v_id,
         left(trim(item->>'texto'), 300),
         least(3, greatest(1, coalesce((item->>'nivel')::int, 1))),
-        coalesce((item->>'feito')::boolean, false),
+        v_acao_sit = 'finalizada',
+        v_acao_sit,
         coalesce((item->>'prioridadeAlta')::boolean, false),
         coalesce((item->>'atrasado')::boolean, false),
         v_n,

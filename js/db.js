@@ -3,7 +3,7 @@
     id, nome, descricao, responsavel, responsavel_usuario, prazo, data_cadastro, data_inicio,
     status, prioridade_alta, atrasado, ordem, criado_em, criado_por, cliente_id,
     cliente:gestao_clientes(id, nome),
-    acoes:projeto_acoes(id, texto, nivel, feito, prioridade_alta, atrasado, ordem, responsavel, responsavel_usuario),
+    acoes:projeto_acoes(id, texto, nivel, feito, situacao, prioridade_alta, atrasado, ordem, responsavel, responsavel_usuario),
     registros:projeto_registros(id, data, etapa, rotulo, titulo, texto, cor, ordem),
     equipe:projeto_equipe(id, nome, usuario, ordem),
     entregaveis:projeto_entregaveis(id, tipo, nome_arquivo, mime, tamanho, url, caminho, criado_em, criado_por),
@@ -55,12 +55,20 @@
     return String(valor).slice(0, 10);
   }
 
+  function situacaoAcao(r) {
+    const s = String((r && r.situacao) || "");
+    if (s === "nao_iniciada" || s === "iniciada" || s === "finalizada") return s;
+    return r && r.feito ? "finalizada" : "nao_iniciada";
+  }
+
   function mapAcao(r) {
+    const situacao = situacaoAcao(r);
     return {
       id: r.id,
       texto: r.texto || "",
       nivel: Number(r.nivel) || 1,
-      feito: !!r.feito,
+      situacao,
+      feito: situacao === "finalizada",
       prioridadeAlta: !!r.prioridade_alta,
       atrasado: !!r.atrasado,
       ordem: Number(r.ordem) || 0,
@@ -384,22 +392,33 @@
   async function marcar(body) {
     const id = Number(body.id);
     if (!id) throw new Error("Ação obrigatória.");
-    const feito = body.feito === true || body.feito === 1 || body.feito === "1";
+    let situacao = String(body.situacao || "");
+    if (situacao !== "nao_iniciada" && situacao !== "iniciada" && situacao !== "finalizada") {
+      const feito = body.feito === true || body.feito === 1 || body.feito === "1";
+      situacao = feito ? "finalizada" : "nao_iniciada";
+    }
     const atual = await sb.from("projeto_acoes")
-      .select("id, texto, projeto_id, projetos(nome)")
+      .select("id, texto, projeto_id, situacao, feito, projetos(nome)")
       .eq("id", id)
       .maybeSingle();
     exigir(atual);
     if (!atual.data) throw new Error("Ação não encontrada.");
-    const upd = await sb.from("projeto_acoes").update({ feito }).eq("id", id);
+    const antes = situacaoAcao(atual.data);
+    const feito = situacao === "finalizada";
+    if (antes === situacao) {
+      return { success: true, id, projetoId: atual.data.projeto_id, situacao, feito };
+    }
+    const upd = await sb.from("projeto_acoes").update({ situacao, feito }).eq("id", id);
     exigir(upd);
     const nome = (atual.data.projetos && atual.data.projetos.nome) || "projeto";
     const txt = String(atual.data.texto || "").slice(0, 180);
-    const msg = feito
-      ? `No projeto ${nome}, a ação "${txt}" foi concluída.`
-      : `No projeto ${nome}, a ação "${txt}" foi reaberta.`;
-    await avisarEquipe(atual.data.projeto_id, msg);
-    return { success: true, id, projetoId: atual.data.projeto_id, feito };
+    const frase = situacao === "finalizada"
+      ? "foi finalizada"
+      : situacao === "iniciada"
+        ? "foi iniciada"
+        : "voltou para não iniciada";
+    await avisarEquipe(atual.data.projeto_id, `No projeto ${nome}, a ação "${txt}" ${frase}.`);
+    return { success: true, id, projetoId: atual.data.projeto_id, situacao, feito };
   }
 
   async function comentar(body) {

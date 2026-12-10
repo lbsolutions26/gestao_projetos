@@ -2,6 +2,23 @@ document.addEventListener("DOMContentLoaded", async () => {
   const ok = await window.GestaoSessao.pronta;
   if (!ok) return;
 
+  const SITUACOES = [
+    { id: "nao_iniciada", titulo: "Não iniciada" },
+    { id: "iniciada", titulo: "Iniciada" },
+    { id: "finalizada", titulo: "Finalizada" },
+  ];
+
+  function situacaoDe(acao) {
+    const s = String((acao && acao.situacao) || "");
+    if (s === "nao_iniciada" || s === "iniciada" || s === "finalizada") return s;
+    return acao && acao.feito ? "finalizada" : "nao_iniciada";
+  }
+
+  function opcoesSituacao(atual) {
+    const id = situacaoDe({ situacao: atual });
+    return SITUACOES.map((s) => `<option value="${s.id}"${s.id === id ? " selected" : ""}>${s.titulo}</option>`).join("");
+  }
+
   const COLUNAS = [
     { id: "A FAZER", titulo: "A fazer", tom: "fazer" },
     { id: "EM ANDAMENTO", titulo: "Em andamento", tom: "andamento" },
@@ -406,26 +423,29 @@ document.addEventListener("DOMContentLoaded", async () => {
   function htmlAcoes(p) {
     const acoes = Array.isArray(p.acoes) ? p.acoes : [];
     if (!acoes.length) return "";
-    const feitas = acoes.filter((a) => a.feito).length;
+    const feitas = acoes.filter((a) => situacaoDe(a) === "finalizada").length;
+    const iniciadas = acoes.filter((a) => situacaoDe(a) === "iniciada").length;
     const itens = acoes.map((a) => {
       const nivel = Math.min(3, Math.max(1, Number(a.nivel) || 1));
+      const situacao = situacaoDe(a);
       const resp = a.responsavel
         ? `<span class="nv-resp" title="${escapeHtml(a.responsavelUsuario ? `${a.responsavel} (${a.responsavelUsuario})` : a.responsavel)}"><i class="fa-solid fa-user"></i> ${escapeHtml(rotuloPessoa(a.responsavel, a.responsavelUsuario))}</span>`
         : "";
       return `
-        <li class="nv-${nivel}${a.feito ? " feita" : ""}">
-          <label>
-            <input type="checkbox" data-acao="${a.id}" ${a.feito ? "checked" : ""} aria-label="${escapeHtml(a.texto)}" />
-            <span class="nv-num">${nivel}</span>
-            <span class="nv-txt">${escapeHtml(a.texto)}</span>
-          </label>
+        <li class="nv-${nivel}${situacao === "finalizada" ? " feita" : ""}${situacao === "iniciada" ? " iniciada" : ""}">
+          <select class="acao-situacao ${situacao}" data-acao="${a.id}" aria-label="Status de ${escapeHtml(a.texto)}">${opcoesSituacao(situacao)}</select>
+          <span class="nv-num">${nivel}</span>
+          <span class="nv-txt">${escapeHtml(a.texto)}</span>
           ${resp}
           ${htmlBadges(a, true)}
         </li>`;
     }).join("");
+    const resumo = iniciadas
+      ? `${iniciadas} iniciada${iniciadas > 1 ? "s" : ""} · ${feitas} de ${acoes.length}`
+      : `${feitas} de ${acoes.length}`;
     return `
       <div class="acoes-box">
-        <div class="acoes-resumo">${feitas} de ${acoes.length}</div>
+        <div class="acoes-resumo">${resumo}</div>
         <ul class="acoes">${itens}</ul>
       </div>`;
   }
@@ -625,7 +645,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         id: a.id,
         texto: a.texto || "",
         nivel: Math.min(3, Math.max(1, Number(a.nivel) || 1)),
-        feito: !!a.feito,
+        situacao: situacaoDe(a),
+        feito: situacaoDe(a) === "finalizada",
         prioridadeAlta: !!a.prioridadeAlta,
         atrasado: !!a.atrasado,
         responsavel: pessoaAcao.nome || a.responsavel || "",
@@ -698,7 +719,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           <button type="button" class="ico" data-descer="${i}" title="Descer um nível" aria-label="Descer um nível" ${podeDescer ? "" : "disabled"}>
             <i class="fa-solid fa-arrow-right"></i>
           </button>
-          <input type="checkbox" data-feito="${i}" ${a.feito ? "checked" : ""} aria-label="Concluir ação ${i + 1}" />
+          <select class="acao-situacao ${situacaoDe(a)}" data-situacao="${i}" aria-label="Status da ação ${i + 1}">${opcoesSituacao(situacaoDe(a))}</select>
           <select data-termo="${i}" aria-label="Termo da ação ${i + 1}">${opcoesTermo(a.texto)}</select>
           <input type="text" data-texto="${i}" maxlength="300" value="${escapeHtml(a.texto)}" placeholder="Descreva a ação" ${termoIdDoTexto(a.texto) ? "readonly" : ""} />
           <input type="text" class="acao-resp${a.conta ? " sgc" : ""}${a.responsavelUsuario && !a.conta ? " base" : ""}" data-resp="${i}" list="listaUsuariosSgc" maxlength="100" value="${escapeHtml(a.responsavel || "")}" placeholder="Responsável" aria-label="Responsável da ação ${i + 1}" title="${escapeHtml(tituloRespAcao(a))}" autocomplete="off" />
@@ -810,6 +831,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       return {
         texto: a.texto || "",
         nivel: Math.min(3, Math.max(1, Number(a.nivel) || 1)),
+        situacao: "nao_iniciada",
         feito: false,
         prioridadeAlta: !!a.prioridadeAlta,
         atrasado: !!a.atrasado,
@@ -830,7 +852,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     acoesEdit.forEach((_, i) => lerCamposAcao(i));
     const nivel = depoisDe >= 0 && acoesEdit[depoisDe] ? acoesEdit[depoisDe].nivel : 1;
-    const item = { texto: "", nivel, feito: false, prioridadeAlta: false, atrasado: false, responsavel: "", responsavelUsuario: "", conta: false, base: "" };
+    const item = { texto: "", nivel, situacao: "nao_iniciada", feito: false, prioridadeAlta: false, atrasado: false, responsavel: "", responsavelUsuario: "", conta: false, base: "" };
     const idx = depoisDe >= 0 ? depoisDe + 1 : acoesEdit.length;
     acoesEdit.splice(idx, 0, item);
     ajustarNiveis(acoesEdit);
@@ -1724,10 +1746,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       input.focus();
       return;
     }
-    const box = e.target.closest("[data-feito]");
-    if (!box) return;
-    const i = Number(box.dataset.feito);
-    if (acoesEdit[i]) acoesEdit[i].feito = box.checked;
+    const sit = e.target.closest("[data-situacao]");
+    if (!sit) return;
+    const i = Number(sit.dataset.situacao);
+    if (!acoesEdit[i]) return;
+    acoesEdit[i].situacao = situacaoDe({ situacao: sit.value });
+    acoesEdit[i].feito = acoesEdit[i].situacao === "finalizada";
+    sit.className = `acao-situacao ${acoesEdit[i].situacao}`;
   });
   document.getElementById("listaAcoes").addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || !e.target.matches("[data-texto]")) return;
@@ -1769,6 +1794,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       acoesEdit.splice(i + 1, 0, {
         texto: origem.texto,
         nivel: origem.nivel,
+        situacao: "nao_iniciada",
         feito: false,
         prioridadeAlta: !!origem.prioridadeAlta,
         atrasado: !!origem.atrasado,
@@ -1882,7 +1908,8 @@ document.addEventListener("DOMContentLoaded", async () => {
           id: a.id || undefined,
           texto: a.texto,
           nivel: a.nivel,
-          feito: !!a.feito,
+          situacao: situacaoDe(a),
+          feito: situacaoDe(a) === "finalizada",
           prioridadeAlta: !!a.prioridadeAlta,
           atrasado: !!a.atrasado,
           responsavel: a.responsavel || "",
@@ -1943,7 +1970,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  async function marcarAcao(id, feito) {
+  async function marcarAcao(id, situacao) {
+    const proxima = situacaoDe({ situacao });
     let achou = null;
     for (const p of projetos) {
       const a = (p.acoes || []).find((x) => Number(x.id) === Number(id));
@@ -1952,23 +1980,25 @@ document.addEventListener("DOMContentLoaded", async () => {
         break;
       }
     }
-    if (!achou || !!achou.feito === !!feito) return;
-    const anterior = achou.feito;
-    achou.feito = feito;
+    if (!achou || situacaoDe(achou) === proxima) return;
+    const anterior = situacaoDe(achou);
+    achou.situacao = proxima;
+    achou.feito = proxima === "finalizada";
     render();
     try {
-      await api("POST", "marcar", { body: { id, feito } });
+      await api("POST", "marcar", { body: { id, situacao: proxima } });
     } catch (err) {
-      achou.feito = anterior;
+      achou.situacao = anterior;
+      achou.feito = anterior === "finalizada";
       render();
       alert(err.message);
     }
   }
 
   document.body.addEventListener("change", async (e) => {
-    const box = e.target.closest("input[data-acao]");
+    const box = e.target.closest("select[data-acao]");
     if (box && !box.closest("#formProjeto")) {
-      await marcarAcao(Number(box.dataset.acao), box.checked);
+      await marcarAcao(Number(box.dataset.acao), box.value);
       return;
     }
     const sel = e.target.closest(".status-sel");
