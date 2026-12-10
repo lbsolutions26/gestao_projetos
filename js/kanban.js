@@ -519,7 +519,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         <li class="nv-${nivel}${situacao === "finalizada" ? " feita" : ""}${situacao === "iniciada" ? " iniciada" : ""}">
           <select class="acao-situacao ${situacao}" data-acao="${a.id}" aria-label="Status de ${escapeHtml(a.texto)}">${opcoesSituacao(situacao)}</select>
           <span class="nv-num">${nivel}</span>
-          <span class="nv-txt">${escapeHtml(a.texto)}</span>
+          <span class="nv-txt" data-cheio="${escapeHtml(a.texto)}">${escapeHtml(a.texto)}</span>
           ${resp}
           ${htmlBadges(a, true)}
         </li>`;
@@ -2167,6 +2167,52 @@ document.addEventListener("DOMContentLoaded", async () => {
   filtroStatus.addEventListener("change", () => render());
   if (filtroTag) filtroTag.addEventListener("change", () => render());
 
+  const dicaAcao = document.createElement("div");
+  dicaAcao.className = "nv-dica";
+  dicaAcao.hidden = true;
+  document.body.appendChild(dicaAcao);
+
+  function esconderDicaAcao() {
+    dicaAcao.hidden = true;
+  }
+
+  function mostrarDicaAcao(alvo) {
+    const texto = alvo.dataset.cheio || "";
+    if (!texto || alvo.scrollWidth <= alvo.clientWidth + 1) {
+      esconderDicaAcao();
+      return;
+    }
+    dicaAcao.textContent = texto;
+    dicaAcao.hidden = false;
+    const box = alvo.getBoundingClientRect();
+    const largura = Math.min(280, window.innerWidth - 16);
+    let left = box.left;
+    if (left + largura > window.innerWidth - 8) left = window.innerWidth - largura - 8;
+    dicaAcao.style.width = `${largura}px`;
+    dicaAcao.style.left = `${Math.max(8, left)}px`;
+    let top = box.bottom + 4;
+    dicaAcao.style.top = `${top}px`;
+    const altura = dicaAcao.offsetHeight;
+    if (top + altura > window.innerHeight - 8) {
+      dicaAcao.style.top = `${Math.max(8, box.top - altura - 4)}px`;
+    }
+  }
+
+  board.addEventListener("mouseover", (e) => {
+    const alvo = e.target.closest(".nv-txt");
+    if (!alvo || !board.contains(alvo)) {
+      esconderDicaAcao();
+      return;
+    }
+    mostrarDicaAcao(alvo);
+  });
+  board.addEventListener("mouseout", (e) => {
+    const alvo = e.target.closest(".nv-txt");
+    if (!alvo) return;
+    esconderDicaAcao();
+  });
+  board.addEventListener("scroll", esconderDicaAcao, true);
+
   board.addEventListener("mousedown", (e) => {
     const card = e.target.closest(".kb-card");
     if (!card || card.dataset.trava === "1") return;
@@ -2186,6 +2232,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       e.preventDefault();
       return;
     }
+    esconderDicaAcao();
     arrasteAtivo = true;
     dragKind = card.dataset.kind || "projeto";
     dragId = Number(card.dataset.id);

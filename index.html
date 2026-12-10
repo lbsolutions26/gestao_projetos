@@ -225,6 +225,29 @@
     }
     .acao-situacao.iniciada { background: #e3f2fd; border-color: #90caf9; color: #1565c0; }
     .acao-situacao.finalizada { background: #e8f5e9; border-color: #a5d6a7; color: #2e7d32; }
+    .kb-card .acoes li {
+      display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto;
+      grid-template-areas: "txt txt txt txt" "sit num resp marcas";
+      align-items: center; gap: 2px 6px; min-width: 0;
+    }
+    .kb-card .acoes .nv-txt {
+      grid-area: txt; display: block; min-width: 0;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal;
+    }
+    .kb-card .acoes .acao-situacao { grid-area: sit; width: auto; max-width: 8.4rem; }
+    .kb-card .acoes .nv-num { grid-area: num; }
+    .kb-card .acoes .nv-resp {
+      grid-area: resp; flex: none; min-width: 0; max-width: 100%;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .kb-card .acoes .kb-badges { grid-area: marcas; }
+    .nv-dica {
+      position: fixed; z-index: 80; width: min(280px, calc(100vw - 16px));
+      padding: 8px 10px; border-radius: 8px; background: #1a2744; color: #fff;
+      font-size: 0.82rem; line-height: 1.35; box-shadow: 0 8px 24px rgba(15, 35, 60, 0.28);
+      pointer-events: none;
+    }
+    .nv-dica[hidden] { display: none !important; }
     .kb-card .acoes-box { max-height: 132px; overflow: auto; }
     .acoes-editor { margin-top: 4px; }
     .acoes-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -960,7 +983,7 @@
   <script src="js/cronologia.js?v=20261126etapas"></script>
   <script src="js/db.js?v=20261210acao"></script>
   <script src="js/sessao.js?v=20261209usuario"></script>
-  <script src="js/kanban.js?v=20261210layout"></script>
+  <script src="js/kanban.js?v=20261210linha"></script>
   <script src="js/clientes.js?v=20261207clientes"></script>
 </body>
 </html>
