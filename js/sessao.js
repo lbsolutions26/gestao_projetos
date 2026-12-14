@@ -57,12 +57,13 @@
         const senha = document.getElementById("loginSenha").value;
         const nome = document.getElementById("loginNome").value.trim();
         const informado = limparUsuario(document.getElementById("loginUsuario").value);
+        const cofelmaInformado = limparUsuario(document.getElementById("loginCofelma").value);
         if (!email || senha.length < 6) {
           mostrar("loginErro", "Informe o e-mail e uma senha com pelo menos 6 caracteres.");
           return;
         }
         if (!informado) {
-          mostrar("loginErro", "Informe o usuário. Na Cofelma ele é o mesmo do chat, como ggoncalves.");
+          mostrar("loginErro", "Informe o usuário desta conta.");
           return;
         }
         const preparado = await sb.rpc("resolver_login_cadastro", { p_login: informado });
@@ -71,7 +72,7 @@
           return;
         }
         const usuario = String(preparado.data);
-        const livre = await sb.rpc("usuario_disponivel", { p_usuario: informado });
+        const livre = await sb.rpc("usuario_disponivel", { p_login: informado });
         if (livre.error) {
           mostrar("loginErro", livre.error.message);
           return;
@@ -80,10 +81,33 @@
           mostrar("loginErro", "Este usuário já está em outra conta.");
           return;
         }
+        let usuarioCofelma = "";
+        if (cofelmaInformado) {
+          const preparadoCofelma = await sb.rpc("resolver_login_cadastro", { p_login: cofelmaInformado });
+          if (preparadoCofelma.error || !preparadoCofelma.data) {
+            mostrar("loginErro", "O usuário da Cofelma precisa ter letras ou números, como rlara.");
+            return;
+          }
+          usuarioCofelma = String(preparadoCofelma.data);
+          if (usuarioCofelma === usuario) usuarioCofelma = "";
+        }
+        if (usuarioCofelma) {
+          const livreCofelma = await sb.rpc("usuario_disponivel", { p_login: usuarioCofelma });
+          if (livreCofelma.error) {
+            mostrar("loginErro", livreCofelma.error.message);
+            return;
+          }
+          if (!livreCofelma.data) {
+            mostrar("loginErro", "Esse usuário da Cofelma já está em outra conta.");
+            return;
+          }
+        }
+        const dados = { nome: nome || usuario, usuario };
+        if (usuarioCofelma) dados.usuario_cofelma = usuarioCofelma;
         const res = await sb.auth.signUp({
           email,
           password: senha,
-          options: { data: { nome: nome || usuario, usuario } },
+          options: { data: dados },
         });
         if (res.error) {
           const msg = String(res.error.message || "");
@@ -254,7 +278,7 @@
         <tbody>
           ${pessoas.map((p) => `
             <tr class="assin-pessoa" aria-expanded="false">
-              <td>${escapeHtml(p.nome)}</td>
+              <td>${escapeHtml(p.nome)}${p.usuario_cofelma ? `<div>Cofelma: ${escapeHtml(p.usuario_cofelma)}</div>` : ""}</td>
               <td>${escapeHtml(p.email)}</td>
               <td>${fmtQuando(p.cadastro)}</td>
               <td>${p.ultimo_acesso ? fmtQuando(p.ultimo_acesso) : "Nunca entrou"}</td>
@@ -349,6 +373,44 @@
     document.getElementById("btnFecharAssinaturas").addEventListener("click", () => { painel.hidden = true; });
   }
 
+  function rotuloCofelma(login) {
+    return login ? `Cofelma: ${login}` : "Cofelma";
+  }
+
+  function iniciarCofelma(perfil) {
+    const botao = document.getElementById("btnCofelma");
+    const painel = document.getElementById("painelCofelma");
+    const campo = document.getElementById("campoCofelma");
+    if (!botao || !painel || !campo) return;
+    let atual = String((perfil && perfil.usuarioCofelma) || "");
+    botao.textContent = rotuloCofelma(atual);
+    botao.addEventListener("click", () => {
+      painel.hidden = !painel.hidden;
+      if (!painel.hidden) {
+        campo.value = atual;
+        campo.focus();
+      }
+    });
+    painel.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pedido = campo.value.trim();
+      botao.disabled = true;
+      try {
+        atual = await window.GestaoDB.definirUsuarioCofelma(pedido);
+        botao.textContent = rotuloCofelma(atual);
+        painel.hidden = true;
+      } catch (err) {
+        alert(err.message || "Não foi possível salvar o usuário da Cofelma.");
+      } finally {
+        botao.disabled = false;
+      }
+    });
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("#btnCofelma") || e.target.closest("#painelCofelma")) return;
+      painel.hidden = true;
+    });
+  }
+
   async function preparar() {
     if (!cfg.url || !cfg.anonKey) {
       faltaChave();
@@ -403,6 +465,7 @@
     document.getElementById("telaLogin").hidden = true;
     document.getElementById("app").hidden = false;
     document.getElementById("topoNome").textContent = perfil.nome;
+    iniciarCofelma(perfil);
     await iniciarAssinaturas();
     document.getElementById("btnSair").addEventListener("click", async () => {
       await sb.auth.signOut();

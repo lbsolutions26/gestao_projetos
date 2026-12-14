@@ -34,6 +34,7 @@ drop table if exists public.projeto_registros cascade;
 drop table if exists public.projeto_equipe cascade;
 drop table if exists public.projeto_acoes cascade;
 drop table if exists public.projetos cascade;
+drop trigger if exists gravar_usuario_cofelma on public.perfis;
 drop table if exists public.perfis cascade;
 
 drop function if exists public.avisar_bases_projeto(bigint, text, text);
@@ -55,7 +56,10 @@ drop function if exists public.aceitar_convite(text);
 drop function if exists public.convidar_projeto(bigint, text);
 drop function if exists public.ver_convite(text);
 drop function if exists public.membro_do_projeto(bigint);
+drop function if exists public.definir_usuario_cofelma(text);
+drop function if exists public.gravar_usuario_cofelma();
 drop function if exists public.salvar_projeto(jsonb);
+drop function if exists public.perfil_tem_login(text, text, text);
 drop function if exists public.limite_comentarios();
 drop function if exists public.criar_perfil();
 drop function if exists public.usuario_disponivel(text);

@@ -48,11 +48,11 @@
     .topo strong { letter-spacing: 0.02em; }
     .topo-acoes { display: flex; align-items: center; gap: 10px; }
     .topo-acoes span { color: #cfd8dc; }
-    #btnSino, #btnSair, #btnAssinaturas {
+    #btnSino, #btnSair, #btnAssinaturas, #btnCofelma {
       border: 1px solid rgba(255,255,255,0.25); background: transparent; color: #fff;
       border-radius: 8px; padding: 6px 10px; font: inherit; cursor: pointer; position: relative;
     }
-    #btnSino:hover, #btnSair:hover, #btnAssinaturas:hover { background: rgba(255,255,255,0.08); }
+    #btnSino:hover, #btnSair:hover, #btnAssinaturas:hover, #btnCofelma:hover { background: rgba(255,255,255,0.08); }
     #btnAssinaturas[hidden] { display: none !important; }
     #sinoConta {
       position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px;
@@ -65,6 +65,18 @@
       border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,0.18); z-index: 20; padding: 8px;
     }
     #painelAvisos[hidden] { display: none !important; }
+    #painelCofelma {
+      position: absolute; top: 52px; right: 16px; width: min(320px, calc(100vw - 24px));
+      background: #fff; color: #263238; border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,0.18);
+      z-index: 20; padding: 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    #painelCofelma[hidden] { display: none !important; }
+    #painelCofelma label { font-size: 0.82rem; font-weight: 700; }
+    #painelCofelma input {
+      border: 1px solid #cfd8dc; border-radius: 8px; padding: 8px 10px; font: inherit; width: 100%;
+    }
+    #painelCofelma p { margin: 0; color: #546e7a; font-size: 0.85rem; }
+    #painelCofelma .btn { align-self: flex-end; }
     .aviso, .aviso:hover {
       width: 100%; text-align: left; border: none; background: transparent; color: inherit;
       border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px;
@@ -706,9 +718,12 @@
       <p id="loginErro" class="login-erro" hidden></p>
       <label for="loginNome">Nome</label>
       <input id="loginNome" maxlength="100" placeholder="Só ao criar a conta" autocomplete="name" />
-      <label for="loginUsuario">Usuário</label>
-      <input id="loginUsuario" maxlength="80" placeholder="Só ao criar a conta, ex.: ggoncalves" autocomplete="off" spellcheck="false" />
-      <p id="loginUsuarioAjuda">Só ao criar a conta. Use o mesmo usuário da Cofelma. O quadro mostra os projetos desse usuário.</p>
+      <label for="loginUsuario">Usuário desta conta</label>
+      <input id="loginUsuario" maxlength="80" placeholder="Só ao criar a conta, ex.: rodrigo.lara" autocomplete="off" spellcheck="false" />
+      <p id="loginUsuarioAjuda">Só ao criar a conta. O quadro mostra os projetos deste usuário.</p>
+      <label for="loginCofelma">Usuário na Cofelma</label>
+      <input id="loginCofelma" maxlength="80" placeholder="Opcional, se for outro. Ex.: rlara" autocomplete="off" spellcheck="false" />
+      <p>Preencha quando o usuário da Cofelma for outro. Os dois passam a ser a mesma conta.</p>
       <label for="loginEmail">E-mail</label>
       <input id="loginEmail" type="email" maxlength="160" autocomplete="username" required />
       <label for="loginSenha">Senha</label>
@@ -725,10 +740,17 @@
     <div class="topo-acoes">
       <button type="button" id="btnAssinaturas" hidden>Assinaturas</button>
       <button type="button" id="btnSino" aria-label="Avisos"><i class="fa-solid fa-bell"></i><span id="sinoConta" hidden>0</span></button>
+      <button type="button" id="btnCofelma">Cofelma</button>
       <span id="topoNome"></span>
       <button type="button" id="btnSair">Sair</button>
     </div>
     <div id="painelAvisos" hidden></div>
+    <form id="painelCofelma" hidden>
+      <label for="campoCofelma">Usuário na Cofelma</label>
+      <input id="campoCofelma" maxlength="80" placeholder="ex.: rlara" autocomplete="off" spellcheck="false" />
+      <p>Se for diferente do usuário desta conta, o quadro também mostra os projetos desse usuário.</p>
+      <button type="submit" class="btn primary">Salvar</button>
+    </form>
   </header>
   <section id="painelAssinaturas" hidden>
     <div class="assin-topo">
@@ -928,7 +950,7 @@
       <label for="campoEquipe">Equipe de apoio</label>
       <details class="ajuda">
         <summary>Quem entra na equipe</summary>
-        <p>Escolha um usuário com conta nesta página para receber as atualizações no sino. Se o gestor liberou uma base na sua conta, as pessoas dessa base também aparecem: o nome fica gravado, mas o aviso só chega para quem tem conta aqui. Um nome sem cadastro também pode ser escrito.</p>
+        <p>Escolha um usuário com conta nesta página para receber as atualizações no sino. Se o gestor liberou uma base na sua conta, as pessoas dessa base também aparecem: o nome fica gravado, mas o aviso só chega para quem tem conta aqui. Quem ligou o usuário da Cofelma na conta vê o projeto dos dois usuários. Um nome sem cadastro também pode ser escrito.</p>
       </details>
       <div id="listaEquipe"></div>
       <div class="equipe-add">
@@ -1023,9 +1045,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <script src="js/cronologia.js?v=20261126etapas"></script>
-  <script src="js/db.js?v=20261210acao"></script>
-  <script src="js/sessao.js?v=20261209usuario"></script>
-  <script src="js/kanban.js?v=20261210nome"></script>
+  <script src="js/db.js?v=20261214cofelma"></script>
+  <script src="js/sessao.js?v=20261214cofelma"></script>
+  <script src="js/kanban.js?v=20261214cofelma"></script>
   <script src="js/clientes.js?v=20261207clientes"></script>
 </body>
 </html>

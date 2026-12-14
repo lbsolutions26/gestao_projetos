@@ -65,24 +65,29 @@ document.addEventListener("DOMContentLoaded", async () => {
     return (eu && (eu.usuario || eu.nome)) || "";
   }
 
-  function loginEu() {
-    const eu = window.GestaoDB && window.GestaoDB.eu;
-    return String((eu && eu.usuario) || "").trim().toLowerCase();
-  }
-
   function nomeEu() {
     const eu = window.GestaoDB && window.GestaoDB.eu;
     return String((eu && eu.nome) || "").trim().toLowerCase();
   }
 
+  function loginsEu() {
+    const eu = window.GestaoDB && window.GestaoDB.eu;
+    const lista = [];
+    const site = String((eu && eu.usuario) || "").trim().toLowerCase();
+    const cofelma = String((eu && eu.usuarioCofelma) || "").trim().toLowerCase();
+    if (site) lista.push(site);
+    if (cofelma && cofelma !== site) lista.push(cofelma);
+    return lista;
+  }
+
   function mesmaPessoa(usuarioCampo, nomeCampo) {
-    const login = loginEu();
+    const logins = loginsEu();
     const u = String(usuarioCampo || "").trim().toLowerCase();
-    if (login && u) return u === login;
+    if (logins.length && u) return logins.includes(u);
     const n = String(nomeCampo || "").trim().toLowerCase();
     if (!n) return false;
     const meuNome = nomeEu();
-    return n === login || (!!meuNome && n === meuNome);
+    return logins.includes(n) || (!!meuNome && n === meuNome);
   }
 
   function veProjetoInteiro(p) {

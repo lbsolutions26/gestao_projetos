@@ -13,6 +13,13 @@ create table if not exists public.perfis (
 
 alter table public.perfis add column if not exists etapas jsonb not null default '[]'::jsonb;
 alter table public.perfis add column if not exists tipos_passo jsonb not null default '[]'::jsonb;
+alter table public.perfis add column if not exists usuario_cofelma text;
+alter table public.perfis drop constraint if exists perfis_usuario_cofelma_ck;
+alter table public.perfis add constraint perfis_usuario_cofelma_ck
+  check (usuario_cofelma is null or char_length(usuario_cofelma) <= 80);
+create unique index if not exists perfis_usuario_cofelma_idx
+  on public.perfis (lower(usuario_cofelma))
+  where usuario_cofelma is not null;
 
 create table if not exists public.projetos (
   id bigint generated always as identity primary key,
@@ -247,7 +254,9 @@ as $$
     from (select public.resolver_login_cadastro(p_login) as login) r
     where r.login is not null
       and not exists (
-        select 1 from public.perfis p where lower(p.usuario) = r.login
+        select 1 from public.perfis p
+        where lower(p.usuario) = r.login
+           or lower(coalesce(p.usuario_cofelma, '')) = r.login
       )
   );
 $$;
@@ -266,6 +275,7 @@ declare
   v_dir text;
   v_base text;
   v_usuario text;
+  v_cofelma text;
   v_informado text;
   n integer := 0;
 begin
@@ -275,7 +285,11 @@ begin
     if v_usuario is null then
       raise exception 'Informe um usuário com letras ou números.';
     end if;
-    if exists (select 1 from public.perfis where lower(usuario) = v_usuario) then
+    if exists (
+      select 1 from public.perfis
+      where lower(usuario) = v_usuario
+         or lower(coalesce(usuario_cofelma, '')) = v_usuario
+    ) then
       raise exception 'Este usuário já está em outra conta.';
     end if;
   else
@@ -284,10 +298,18 @@ begin
       'usuario'
     );
     v_usuario := v_base;
-    while exists (select 1 from public.perfis where lower(usuario) = v_usuario) loop
+    while exists (
+      select 1 from public.perfis
+      where lower(usuario) = v_usuario
+         or lower(coalesce(usuario_cofelma, '')) = v_usuario
+    ) loop
       n := n + 1;
       v_usuario := left(v_base, 70) || n::text;
     end loop;
+  end if;
+  v_cofelma := public.resolver_login_cadastro(new.raw_user_meta_data->>'usuario_cofelma');
+  if v_cofelma is not distinct from v_usuario then
+    v_cofelma := null;
   end if;
   v_nome := nullif(trim(coalesce(new.raw_user_meta_data->>'nome', '')), '');
   select min(dp.nome) into v_dir
@@ -299,8 +321,8 @@ begin
   if v_nome is null then
     v_nome := split_part(coalesce(new.email, v_usuario), '@', 1);
   end if;
-  insert into public.perfis (id, nome, usuario)
-  values (new.id, left(v_nome, 100), left(v_usuario, 80))
+  insert into public.perfis (id, nome, usuario, usuario_cofelma)
+  values (new.id, left(v_nome, 100), left(v_usuario, 80), v_cofelma)
   on conflict (id) do nothing;
   return new;
 end;
@@ -310,6 +332,90 @@ drop trigger if exists criar_perfil_ao_cadastrar on auth.users;
 create trigger criar_perfil_ao_cadastrar
   after insert on auth.users
   for each row execute function public.criar_perfil();
+
+create or replace function public.perfil_tem_login(p_usuario text, p_cofelma text, p_login text)
+returns boolean
+language sql
+immutable
+as $$
+  select coalesce(p_login, '') <> ''
+    and (
+      lower(p_login) = lower(coalesce(p_usuario, ''))
+      or (
+        coalesce(p_cofelma, '') <> ''
+        and lower(p_login) = lower(p_cofelma)
+      )
+    );
+$$;
+
+revoke all on function public.perfil_tem_login(text, text, text) from public, anon;
+grant execute on function public.perfil_tem_login(text, text, text) to authenticated;
+
+create or replace function public.gravar_usuario_cofelma()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_login text;
+begin
+  if tg_op = 'UPDATE' and new.usuario_cofelma is not distinct from old.usuario_cofelma then
+    return new;
+  end if;
+  v_login := public.resolver_login_cadastro(new.usuario_cofelma);
+  if v_login is null or v_login = lower(coalesce(new.usuario, '')) then
+    new.usuario_cofelma := null;
+    return new;
+  end if;
+  if not exists (
+    select 1 from public.diretorio_pessoas dp
+    where dp.ativo and lower(dp.usuario) = v_login
+  ) then
+    raise exception 'Esse usuário não está numa base, como a Cofelma.';
+  end if;
+  if exists (
+    select 1 from public.perfis p
+    where p.id <> new.id
+      and (
+        lower(p.usuario) = v_login
+        or lower(coalesce(p.usuario_cofelma, '')) = v_login
+      )
+  ) then
+    raise exception 'Esse usuário da Cofelma já está em outra conta.';
+  end if;
+  new.usuario_cofelma := v_login;
+  return new;
+end;
+$$;
+
+drop trigger if exists gravar_usuario_cofelma on public.perfis;
+create trigger gravar_usuario_cofelma
+  before insert or update of usuario_cofelma on public.perfis
+  for each row execute function public.gravar_usuario_cofelma();
+
+create or replace function public.definir_usuario_cofelma(p_login text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_login text;
+begin
+  if auth.uid() is null then
+    raise exception 'Faça login.';
+  end if;
+  update public.perfis
+  set usuario_cofelma = nullif(trim(coalesce(p_login, '')), '')
+  where id = auth.uid()
+  returning usuario_cofelma into v_login;
+  return v_login;
+end;
+$$;
+
+revoke all on function public.definir_usuario_cofelma(text) from public, anon;
+grant execute on function public.definir_usuario_cofelma(text) to authenticated;
 
 create or replace function public.membro_do_projeto(p_id bigint)
 returns boolean
@@ -326,20 +432,18 @@ as $$
       and (
         pr.criado_por_id is null
         or pr.criado_por_id = auth.uid()
-        or lower(coalesce(pr.responsavel_usuario, '')) = lower(coalesce(p.usuario, ''))
-        or lower(coalesce(pr.criado_por, '')) = lower(coalesce(p.usuario, ''))
+        or public.perfil_tem_login(p.usuario, p.usuario_cofelma, pr.responsavel_usuario)
+        or public.perfil_tem_login(p.usuario, p.usuario_cofelma, pr.criado_por)
         or lower(coalesce(pr.criado_por, '')) = lower(coalesce(p.nome, ''))
         or exists (
           select 1 from public.projeto_equipe e
           where e.projeto_id = pr.id
-            and coalesce(e.usuario, '') <> ''
-            and lower(e.usuario) = lower(coalesce(p.usuario, ''))
+            and public.perfil_tem_login(p.usuario, p.usuario_cofelma, e.usuario)
         )
         or exists (
           select 1 from public.projeto_acoes a
           where a.projeto_id = pr.id
-            and coalesce(a.responsavel_usuario, '') <> ''
-            and lower(a.responsavel_usuario) = lower(coalesce(p.usuario, ''))
+            and public.perfil_tem_login(p.usuario, p.usuario_cofelma, a.responsavel_usuario)
         )
         or exists (
           select 1 from public.projeto_convites c
@@ -548,7 +652,8 @@ begin
     return;
   end if;
   v_sem_conta := not exists (
-    select 1 from public.perfis p where lower(p.usuario) = lower(trim(p_usuario))
+    select 1 from public.perfis p
+    where public.perfil_tem_login(p.usuario, p.usuario_cofelma, trim(p_usuario))
   );
   for r in
     select dp.usuario, i.supabase_url, i.chave, i.link_base
@@ -597,6 +702,7 @@ set search_path = public
 as $$
 declare
   v_eu text;
+  v_eu_cof text;
   v_msg text := left(trim(coalesce(p_mensagem, '')), 500);
   v_det text := left(trim(coalesce(p_detalhe, '')), 500);
   r record;
@@ -607,7 +713,7 @@ begin
   if v_msg = '' then
     return;
   end if;
-  select usuario into v_eu from public.perfis where id = auth.uid();
+  select usuario, usuario_cofelma into v_eu, v_eu_cof from public.perfis where id = auth.uid();
   for r in
     select distinct x.usuario
     from (
@@ -618,7 +724,7 @@ begin
       select a.responsavel_usuario from public.projeto_acoes a where a.projeto_id = p_id
     ) x
     where coalesce(x.usuario, '') <> ''
-      and lower(x.usuario) is distinct from lower(coalesce(v_eu, ''))
+      and not public.perfil_tem_login(v_eu, v_eu_cof, x.usuario)
   loop
     perform public.enviar_aviso_base(r.usuario, v_msg, v_det, p_id);
   end loop;
@@ -637,6 +743,7 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_eu text;
+  v_eu_cof text;
   v_eu_nome text;
   v_id bigint;
   v_nome text;
@@ -679,7 +786,7 @@ begin
   if v_uid is null then
     raise exception 'Faça login.';
   end if;
-  select usuario, nome into v_eu, v_eu_nome from public.perfis where id = v_uid;
+  select usuario, usuario_cofelma, nome into v_eu, v_eu_cof, v_eu_nome from public.perfis where id = v_uid;
   if v_eu is null then
     raise exception 'Perfil não encontrado.';
   end if;
@@ -1031,16 +1138,17 @@ begin
   select t.usuario, v_id, t.mensagem, v_detalhe
   from pg_aviso_tmp t
   where t.mensagem <> ''
-    and lower(t.usuario) <> lower(v_eu)
+    and not public.perfil_tem_login(v_eu, v_eu_cof, t.usuario)
     and exists (
-      select 1 from public.perfis p where lower(p.usuario) = lower(t.usuario)
+      select 1 from public.perfis p
+      where public.perfil_tem_login(p.usuario, p.usuario_cofelma, t.usuario)
     );
 
   for r_aviso in
     select t.usuario, t.mensagem
     from pg_aviso_tmp t
     where t.mensagem <> ''
-      and lower(t.usuario) <> lower(v_eu)
+      and not public.perfil_tem_login(v_eu, v_eu_cof, t.usuario)
   loop
     perform public.enviar_aviso_base(r_aviso.usuario, r_aviso.mensagem, v_detalhe, v_id);
   end loop;
@@ -1285,6 +1393,7 @@ begin
           coalesce(p.nome, split_part(u.email, '@', 1)) as nome,
           u.email,
           coalesce(p.usuario, '') as usuario,
+          coalesce(p.usuario_cofelma, '') as usuario_cofelma,
           coalesce((
             select jsonb_agg(pd.diretorio_id order by pd.diretorio_id)
             from public.perfil_diretorios pd
@@ -1311,23 +1420,20 @@ begin
                     select 1 as ordem, 'Criou' as papel where pr.criado_por_id = u.id
                     union all
                     select 2, 'Responsável'
-                    where coalesce(p.usuario, '') <> ''
-                      and lower(coalesce(pr.responsavel_usuario, '')) = lower(p.usuario)
+                    where public.perfil_tem_login(p.usuario, p.usuario_cofelma, pr.responsavel_usuario)
                     union all
                     select 3, 'Equipe'
                     where exists (
                       select 1 from public.projeto_equipe e
                       where e.projeto_id = pr.id
-                        and coalesce(e.usuario, '') <> ''
-                        and lower(e.usuario) = lower(p.usuario)
+                        and public.perfil_tem_login(p.usuario, p.usuario_cofelma, e.usuario)
                     )
                     union all
                     select 4, 'Ação'
                     where exists (
                       select 1 from public.projeto_acoes a
                       where a.projeto_id = pr.id
-                        and coalesce(a.responsavel_usuario, '') <> ''
-                        and lower(a.responsavel_usuario) = lower(p.usuario)
+                        and public.perfil_tem_login(p.usuario, p.usuario_cofelma, a.responsavel_usuario)
                     )
                     union all
                     select 5, 'Convite'
@@ -1345,21 +1451,16 @@ begin
             ) as lista
           from public.projetos pr
           where pr.criado_por_id = u.id
-            or (
-              coalesce(p.usuario, '') <> ''
-              and lower(coalesce(pr.responsavel_usuario, '')) = lower(p.usuario)
-            )
+            or public.perfil_tem_login(p.usuario, p.usuario_cofelma, pr.responsavel_usuario)
             or exists (
               select 1 from public.projeto_equipe e
               where e.projeto_id = pr.id
-                and coalesce(e.usuario, '') <> ''
-                and lower(e.usuario) = lower(p.usuario)
+                and public.perfil_tem_login(p.usuario, p.usuario_cofelma, e.usuario)
             )
             or exists (
               select 1 from public.projeto_acoes a
               where a.projeto_id = pr.id
-                and coalesce(a.responsavel_usuario, '') <> ''
-                and lower(a.responsavel_usuario) = lower(p.usuario)
+                and public.perfil_tem_login(p.usuario, p.usuario_cofelma, a.responsavel_usuario)
             )
             or exists (
               select 1 from public.projeto_convites c
@@ -1458,11 +1559,23 @@ create policy comentarios_apagar on public.projeto_comentarios for delete to aut
 
 drop policy if exists avisos_ler on public.avisos;
 create policy avisos_ler on public.avisos for select to authenticated
-  using (lower(destinatario) = (select lower(usuario) from public.perfis where id = auth.uid()));
+  using (exists (
+    select 1 from public.perfis p
+    where p.id = auth.uid()
+      and public.perfil_tem_login(p.usuario, p.usuario_cofelma, destinatario)
+  ));
 drop policy if exists avisos_atualizar on public.avisos;
 create policy avisos_atualizar on public.avisos for update to authenticated
-  using (lower(destinatario) = (select lower(usuario) from public.perfis where id = auth.uid()))
-  with check (lower(destinatario) = (select lower(usuario) from public.perfis where id = auth.uid()));
+  using (exists (
+    select 1 from public.perfis p
+    where p.id = auth.uid()
+      and public.perfil_tem_login(p.usuario, p.usuario_cofelma, destinatario)
+  ))
+  with check (exists (
+    select 1 from public.perfis p
+    where p.id = auth.uid()
+      and public.perfil_tem_login(p.usuario, p.usuario_cofelma, destinatario)
+  ));
 drop policy if exists avisos_gravar on public.avisos;
 create policy avisos_gravar on public.avisos for insert to authenticated with check (true);
 

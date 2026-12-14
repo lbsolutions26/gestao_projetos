@@ -17,7 +17,7 @@
     PAUSADO: "Pausado",
     CANCELADO: "Cancelado",
   };
-  const eu = { id: null, nome: "", usuario: "" };
+  const eu = { id: null, nome: "", usuario: "", usuarioCofelma: "" };
   let sb = null;
 
   function usar(cliente) {
@@ -326,11 +326,12 @@
       if (res.error || !res.data) return;
       const vistos = new Set();
       const euLogin = String(eu.usuario || "").trim().toLowerCase();
+      const euCofelma = String(eu.usuarioCofelma || "").trim().toLowerCase();
       const dest = [];
       const add = (login) => {
         const nome = String(login || "").trim();
         const chave = nome.toLowerCase();
-        if (!chave || chave === euLogin || vistos.has(chave)) return;
+        if (!chave || chave === euLogin || chave === euCofelma || vistos.has(chave)) return;
         vistos.add(chave);
         dest.push(nome);
       };
@@ -833,12 +834,21 @@
     const sessao = await sb.auth.getUser();
     const user = sessao.data && sessao.data.user;
     if (!user) return null;
-    const res = await sb.from("perfis").select("id, nome, usuario").eq("id", user.id).maybeSingle();
+    const res = await sb.from("perfis").select("id, nome, usuario, usuario_cofelma").eq("id", user.id).maybeSingle();
     if (res.error || !res.data) return null;
     eu.id = res.data.id;
     eu.nome = res.data.nome || "";
     eu.usuario = res.data.usuario || "";
-    return { id: eu.id, nome: eu.nome, usuario: eu.usuario };
+    eu.usuarioCofelma = res.data.usuario_cofelma || "";
+    return { id: eu.id, nome: eu.nome, usuario: eu.usuario, usuarioCofelma: eu.usuarioCofelma };
+  }
+
+  async function definirUsuarioCofelma(login) {
+    if (!eu.id) throw new Error("Entre de novo para gravar o usuário da Cofelma.");
+    const res = await sb.rpc("definir_usuario_cofelma", { p_login: String(login || "").trim() });
+    exigir(res);
+    eu.usuarioCofelma = res.data || "";
+    return eu.usuarioCofelma;
   }
 
   async function listarConvites(projetoId) {
@@ -931,6 +941,7 @@
     chamar,
     baixarEntregavel,
     carregarEu,
+    definirUsuarioCofelma,
     carregarEtapas,
     salvarEtapas,
     listarTags,
