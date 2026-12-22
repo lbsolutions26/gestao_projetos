@@ -1405,13 +1405,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (_) { /* Abrir continua disponível */ }
   }
 
-  function botaoEnt(classe, rotulo, aoClicar) {
+  function botaoEnt(classe, rotulo, aoClicar, confirmar) {
     const botao = document.createElement("button");
     botao.type = "button";
     botao.className = classe;
     botao.textContent = rotulo;
-    botao.addEventListener("click", () => {
-      aoClicar().catch((err) => alert(err.message));
+    botao.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (confirmar && !window.confirm(confirmar)) return;
+      Promise.resolve()
+        .then(aoClicar)
+        .catch((err) => alert((err && err.message) || "Não foi possível concluir."));
     });
     return botao;
   }
@@ -1474,8 +1479,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       acoes.className = "ent-botoes";
       acoes.appendChild(botaoEnt("ent-btn", "Abrir", () => abrirEntregavel(item)));
       if (item.tipo !== "LINK") acoes.appendChild(botaoEnt("ent-btn", "Baixar", () => baixarEntregavel(item)));
-      const remover = botaoEnt("ent-ico", "", () => removerEntregavel(item));
-      remover.innerHTML = '<i class="fa-solid fa-trash"></i>';
+      const remover = botaoEnt("ent-ico", "", () => removerEntregavel(item), "Remover este entregável?");
+      const icone = document.createElement("i");
+      icone.className = "fa-solid fa-trash";
+      icone.setAttribute("aria-hidden", "true");
+      remover.appendChild(icone);
       remover.setAttribute("aria-label", "Remover entregável");
       remover.title = "Remover";
       acoes.appendChild(remover);
@@ -1551,12 +1559,17 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
 
   async function removerEntregavel(item) {
-    if (!editandoId) return;
-    if (!confirm("Remover este entregável?")) return;
+    if (!editandoId) {
+      alert("Salve o projeto antes de remover um entregável.");
+      return;
+    }
+    const entregavelId = Number(item && item.id);
+    if (!entregavelId) throw new Error("Informe o entregável.");
     const resp = await api("POST", "excluirEntregavel", {
-      body: { id: editandoId, entregavelId: item.id },
+      body: { id: editandoId, entregavelId },
     });
-    aplicarEntregaveis(resp.entregaveis || []);
+    const lista = (resp.entregaveis || []).filter((e) => Number(e.id) !== entregavelId);
+    aplicarEntregaveis(lista);
   }
 
   async function mudarStatus(id, status) {

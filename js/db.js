@@ -612,11 +612,22 @@
       .maybeSingle();
     exigir(atual);
     if (!atual.data) throw new Error("Entregável não encontrado.");
-    if (atual.data.caminho) {
-      await sb.storage.from("entregaveis").remove([atual.data.caminho]);
-    }
-    const del = await sb.from("projeto_entregaveis").delete().eq("projeto_id", id).eq("id", entregavelId);
+    const del = await sb.from("projeto_entregaveis")
+      .delete()
+      .eq("projeto_id", id)
+      .eq("id", entregavelId)
+      .select("id");
     exigir(del);
+    const apagados = Array.isArray(del.data) ? del.data : [];
+    if (!apagados.some((row) => Number(row.id) === entregavelId)) {
+      throw new Error("Não foi possível remover o entregável.");
+    }
+    const caminho = atual.data.caminho;
+    if (caminho) {
+      try {
+        Promise.resolve(sb.storage.from("entregaveis").remove([caminho])).catch(() => {});
+      } catch (_) { /* a linha já saiu; o arquivo no bucket não segura a lista */ }
+    }
     return { success: true, entregaveis: await entregaveisDe(id) };
   }
 
