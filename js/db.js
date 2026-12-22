@@ -532,8 +532,8 @@
     const atuais = await entregaveisDe(id);
     const pdfs = atuais.filter((item) => item.tipo === "PDF").length;
     const imagens = atuais.filter((item) => item.tipo === "IMAGEM").length;
-    if (pdfs + imagens >= 12) throw new Error("Este projeto já tem 12 entregáveis.");
-    if (arq.tipo === "PDF" && pdfs >= 5) throw new Error("Este projeto já tem 5 PDFs.");
+    if (atuais.length >= 30) throw new Error("Este projeto já tem 30 entregáveis.");
+    if (arq.tipo === "PDF" && pdfs >= 15) throw new Error("Este projeto já tem 15 PDFs.");
     if (arq.tipo === "IMAGEM" && imagens >= 10) throw new Error("Este projeto já tem 10 fotos.");
     const caminho = `${id}/${Date.now()}-${nome}`;
     const up = await sb.storage.from("entregaveis").upload(caminho, buf, {
@@ -581,6 +581,7 @@
     if (!id) throw new Error("Salve o projeto antes de anexar.");
     const link = normalizarLink(body.url);
     const atuais = await entregaveisDe(id);
+    if (atuais.length >= 30) throw new Error("Este projeto já tem 30 entregáveis.");
     if (atuais.filter((item) => item.tipo === "LINK").length >= 10) {
       throw new Error("Este projeto já tem 10 links.");
     }
