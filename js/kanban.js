@@ -1565,11 +1565,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     const entregavelId = Number(item && item.id);
     if (!entregavelId) throw new Error("Informe o entregável.");
-    const resp = await api("POST", "excluirEntregavel", {
-      body: { id: editandoId, entregavelId },
-    });
-    const lista = (resp.entregaveis || []).filter((e) => Number(e.id) !== entregavelId);
-    aplicarEntregaveis(lista);
+    const anterior = entregaveisAtuais().slice();
+    aplicarEntregaveis(anterior.filter((e) => Number(e.id) !== entregavelId));
+    try {
+      const resp = await api("POST", "excluirEntregavel", {
+        body: { id: editandoId, entregavelId },
+      });
+      const lista = (resp.entregaveis || []).filter((e) => Number(e.id) !== entregavelId);
+      aplicarEntregaveis(lista);
+    } catch (err) {
+      aplicarEntregaveis(anterior);
+      throw err;
+    }
   }
 
   async function mudarStatus(id, status) {

@@ -601,6 +601,24 @@
     return { success: true, entregaveis: await entregaveisDe(id) };
   }
 
+  async function apagarArquivoEntregavel(caminho) {
+    const tentar = () => {
+      let timer;
+      const limite = new Promise((resolve) => {
+        timer = setTimeout(() => resolve("timeout"), 2000);
+      });
+      return Promise.race([
+        Promise.resolve(sb.storage.from("entregaveis").remove([caminho])).catch((error) => ({ error })),
+        limite,
+      ]).finally(() => clearTimeout(timer));
+    };
+    // Lista vazia ou erro: o arquivo não saiu. Timeout não dispara outra espera.
+    const res = await tentar();
+    if (res === "timeout") return;
+    if (res && !res.error && (!Array.isArray(res.data) || res.data.length > 0)) return;
+    await tentar();
+  }
+
   async function excluirEntregavel(body) {
     const id = Number(body.id);
     const entregavelId = Number(body.entregavelId);
@@ -615,20 +633,19 @@
     const del = await sb.from("projeto_entregaveis")
       .delete()
       .eq("projeto_id", id)
-      .eq("id", entregavelId)
-      .select("id");
+      .eq("id", entregavelId);
     exigir(del);
-    const apagados = Array.isArray(del.data) ? del.data : [];
-    if (!apagados.some((row) => Number(row.id) === entregavelId)) {
-      throw new Error("Não foi possível remover o entregável.");
-    }
+    const ainda = await sb.from("projeto_entregaveis")
+      .select("id")
+      .eq("projeto_id", id)
+      .eq("id", entregavelId)
+      .maybeSingle();
+    exigir(ainda);
+    if (ainda.data) throw new Error("Não foi possível remover o entregável.");
     const caminho = atual.data.caminho;
-    if (caminho) {
-      try {
-        Promise.resolve(sb.storage.from("entregaveis").remove([caminho])).catch(() => {});
-      } catch (_) { /* a linha já saiu; o arquivo no bucket não segura a lista */ }
-    }
-    return { success: true, entregaveis: await entregaveisDe(id) };
+    const lista = (await entregaveisDe(id)).filter((item) => Number(item.id) !== entregavelId);
+    if (caminho) await apagarArquivoEntregavel(caminho);
+    return { success: true, entregaveis: lista };
   }
 
   async function excluirProjeto(idBruto) {
